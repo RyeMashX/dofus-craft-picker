@@ -19,7 +19,7 @@ const P = {
   Bâton: '<path d="M7 20.5 15.3 7.8"/><circle cx="16.8" cy="5.6" r="2.4"/>',
   Marteau: '<rect x="6" y="4" width="12" height="5.5" rx="1"/><path d="M12 9.5V20.5"/>',
   Pelle: '<path d="M12 3v10M10 3h4"/><path d="M8.5 13h7v3.5c0 2-1.5 3.5-3.5 4-2-.5-3.5-2-3.5-4Z"/>',
-  Hache: '<g transform="rotate(35 12 12)"><path d="M11 22.5V2"/><path class="plein" d="M11 4.5C14 4.5 16 3.5 18.5 1.8 20.3 4.6 20.3 9.4 18.5 12.2 16 10.5 14 9.5 11 9.5Z"/></g>',
+  Hache: '<g transform="rotate(35 12 12)"><path d="M11 22.5V2"/><path d="M11 4.5C14 4.5 16 3.5 18.5 1.8 20.3 4.6 20.3 9.4 18.5 12.2 16 10.5 14 9.5 11 9.5Z"/></g>',
   Faux: '<path d="M7 20.5 13 4"/><path d="M13 4c4-.5 7 2 7.5 5-2.5-2.5-5-3-7.9-2.5"/>',
   Lance: '<path d="M5 19 16.2 7.8"/><path d="M20 4 19 9l-2.5-1.5L15 5Z"/>',
 };
