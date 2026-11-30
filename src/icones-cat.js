@@ -1,7 +1,8 @@
-// Logos stylisés des catégories d'équipement (tracés maison, dans l'esprit des pictos de l'HDV) :
-// tuile sombre arrondie, pictogramme clair. Les catégories de ressources gardent l'image d'un objet.
+// Logos stylisés des catégories (tracés maison, dans l'esprit des pictos de l'HDV), trait clair seul.
+// Équipements ici, ressources dans icones-res.js ; une catégorie inconnue retombe sur l'image d'un objet.
 
 import { iconeCategorie } from './catalogue.js';
+import { PR } from './icones-res.js';
 
 const P = {
   Amulette: '<path d="M7 4c0 5.5 2 8 5 9 3-1 5-3.5 5-9"/><circle cx="12" cy="16.5" r="3"/>',
@@ -25,10 +26,11 @@ const P = {
 };
 P['Armes (toutes)'] = P.Épée;
 P.__armes = P.Épée;
+Object.entries(PR).forEach(([k, v]) => { if (!P[k]) P[k] = v; });
 
 const svg = d => `<svg class="cat-svg" viewBox="0 0 24 24" aria-hidden="true"><g>${d}</g></svg>`;
 
-// HTML du logo d'une catégorie : picto stylisé pour un équipement, image d'un objet pour une ressource
+// HTML du logo d'une catégorie : picto stylisé, sinon image d'un objet de la catégorie
 export function logoCategorie(catalogue, type) {
   if (P[type]) return svg(P[type]);
   const id = iconeCategorie(catalogue, type);
