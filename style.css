@@ -555,3 +555,4 @@ i.ca { background: #4a5468; } i.mg { background: var(--ok, #4caf50); } i.mg.neg,
 .cat-svg > rect { fill: #3b3f5e; stroke: #4c5178; stroke-width: 1; }
 .cat-svg g { fill: none; stroke: #d4d2ee; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 .menu-btn .cat-svg, .menu-liste .cat-svg { width: 20px; height: 20px; }
+.cat-svg .plein { fill: #d4d2ee; }
