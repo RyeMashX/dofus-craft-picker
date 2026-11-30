@@ -26,7 +26,7 @@ const P = {
 P['Armes (toutes)'] = P.Épée;
 P.__armes = P.Épée;
 
-const svg = d => `<svg class="cat-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="0.5" y="0.5" width="23" height="23" rx="5"/><g transform="translate(2.4 2.4) scale(.8)">${d}</g></svg>`;
+const svg = d => `<svg class="cat-svg" viewBox="0 0 24 24" aria-hidden="true"><g>${d}</g></svg>`;
 
 // HTML du logo d'une catégorie : picto stylisé pour un équipement, image d'un objet pour une ressource
 export function logoCategorie(catalogue, type) {
