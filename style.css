@@ -550,3 +550,8 @@ i.ca { background: #4a5468; } i.mg { background: var(--ok, #4caf50); } i.mg.neg,
 .tb-th { display: grid; grid-template-columns: 1fr auto 64px; font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .tb-3 em { font-style: normal; font-size: 9px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
 .tb-dernier b { color: var(--accent); }
+/* logos stylisés des catégories d'équipement */
+.cat-svg { width: 18px; height: 18px; flex: none; vertical-align: middle; }
+.cat-svg > rect { fill: #3b3f5e; stroke: #4c5178; stroke-width: 1; }
+.cat-svg g { fill: none; stroke: #d4d2ee; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.menu-btn .cat-svg, .menu-liste .cat-svg { width: 20px; height: 20px; }

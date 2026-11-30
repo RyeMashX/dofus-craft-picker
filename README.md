@@ -193,7 +193,7 @@ Partout (Données, Craft, plan de scan) : marge = prix de vente visé − taxe d
 - **Ressource** : une ligne par taille, dans l'ordre 1, 10, 100, 1000. Avec 4 lignes c'est forcément 1, 10, 100, 1000 ; avec moins, la combinaison croissante qui contredit le moins les lots lus et garde des prix unitaires cohérents. Un lot corrigé est marqué « déduit ».
 - **Équipement** : prix croissants de haut en bas. Une ligne moins chère que la précédente est marquée douteuse et une alerte donne son numéro.
 
-Les catégories (filtres de Données et du Bilan, colonne catégorie, groupes du plan de scan et de la liste d'achat) sont affichées avec un logo : l'icône d'un objet de la catégorie.
+Les catégories (filtres de Données et du Bilan, colonne catégorie, groupes du plan de scan et de la liste d'achat) sont affichées avec un logo : un picto stylisé pour les catégories d'équipement (src/icones-cat.js), l'icône d'un objet pour les ressources.
 
 ## Limites connues (V1)
 

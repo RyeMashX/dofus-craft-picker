@@ -5,8 +5,8 @@ const img = id => id ? `<img class="ico" alt="" src="https://api.dofusdb.fr/img/
 
 export function menuHtml(id, valeur, options, esc = s => s, ouvert = false, droite = false) {
   const o = options.find(x => x.v === valeur) ?? options[0];
-  return `<div class="menu" data-menu="${id}"><button class="menu-btn${ouvert ? ' on' : ''}" type="button">${img(o.iconId)}<span>${esc(o.lib)}</span><span class="menu-chev">▾</span></button>
-    ${ouvert ? `<div class="menu-liste${droite ? ' droite' : ''}">${options.map(x => `<button type="button" data-v="${esc(x.v)}" class="${x.v === valeur ? 'on' : ''}">${img(x.iconId)}<span>${esc(x.lib)}</span></button>`).join('')}</div>` : ''}</div>`;
+  return `<div class="menu" data-menu="${id}"><button class="menu-btn${ouvert ? ' on' : ''}" type="button">${o.logo ?? img(o.iconId)}<span>${esc(o.lib)}</span><span class="menu-chev">▾</span></button>
+    ${ouvert ? `<div class="menu-liste${droite ? ' droite' : ''}">${options.map(x => `<button type="button" data-v="${esc(x.v)}" class="${x.v === valeur ? 'on' : ''}">${x.logo ?? img(x.iconId)}<span>${esc(x.lib)}</span></button>`).join('')}</div>` : ''}</div>`;
 }
 
 // onChoix(valeur) ; etat : objet partagé { ouvert: id | null } ; rafraichir() redessine

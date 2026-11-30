@@ -6,7 +6,7 @@ import { vendues, marge, rendement, bilan, remettreEnVente, prixParItem, nbChang
 import { icone } from './vue-plan.js';
 import { champ, brancherChamps, jourIso, histPrix, dateCourte } from './vue-ventes.js';
 import { calendrierHtml, brancherCalendrier, bornes, iso } from './calendrier.js';
-import { iconeCategorie } from './catalogue.js';
+import { logoCategorie } from './icones-cat.js';
 import { menuHtml, brancherMenu } from './menu.js';
 
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -173,8 +173,8 @@ export function renderBilan(ctx) {
     <div class="row small bl-filtres">
       <input id="bl-q" type="search" placeholder="Rechercher un équipement" value="${esc(F.q)}" autocomplete="off">
       ${calendrierHtml(F.plage, cal, esc)}
-      ${menuHtml('bl-cat', F.cat ?? '', [{ v: '', lib: 'toutes catégories' }, { v: ARMES_CAT, lib: 'Armes (toutes)', iconId: iconeCategorie(S.catalogue, ARMES_CAT) },
-        ...cats.map(c => ({ v: c, lib: c, iconId: iconeCategorie(S.catalogue, c) }))], esc, (S.menus ??= {}).ouvert === 'bl-cat', true)}
+      ${menuHtml('bl-cat', F.cat ?? '', [{ v: '', lib: 'toutes catégories' }, { v: ARMES_CAT, lib: 'Armes (toutes)', logo: logoCategorie(S.catalogue, ARMES_CAT) },
+        ...cats.map(c => ({ v: c, lib: c, logo: logoCategorie(S.catalogue, c) }))], esc, (S.menus ??= {}).ouvert === 'bl-cat', true)}
       ${F.q || F.cat ? '<button id="bl-raz" class="link small">effacer les filtres</button>' : ''}
     </div>
     <div class="kpis kpis3">
