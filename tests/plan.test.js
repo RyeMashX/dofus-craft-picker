@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PARAMS } from '../src/params.js';
@@ -124,4 +125,18 @@ test('plan : la veille prend sa part (prix sous le seuil de volume, ressources d
   const plan = calculerPlan(cat, b, p, 1, T);               // 6 scans de 10 s environ
   const v = plan.taches.filter(t => t.raison === 'veille');
   assert.ok(v.some(t => t.kind === 'prixItem' && t.id === 3));
+});
+
+test('organiser : une ressource de bas niveau ne force pas toutes les catégories sur une tranche large', () => {
+  // cas réel : 5 catégories, une Étoffe niv. 1 et une niv. 100, tout le reste entre 180 et 200
+  const R = [[1, 'Étoffe Mystérieuse', 'Étoffe', 1], [2, 'Trame Dimensionnelle', 'Étoffe', 100], [3, 'Étoffe de Grodruche', 'Étoffe', 200],
+    [4, 'Étoffe sanglante', 'Étoffe', 200], [5, 'Fleur des protecteurs', 'Fleur', 200], [6, 'Tulipe en papier', 'Fleur', 200],
+    [7, 'Galet brasillant', 'Galet', 195], [8, 'Laine de Sylargh', 'Laine', 200], [9, 'Sang du Toxoliath', 'Liquide', 180], [10, 'Bave de Nessil', 'Liquide', 200]];
+  // densité réelle (DofusDB) des 5 catégories
+  const { densite: d } = JSON.parse(readFileSync(new URL('../data/catalogue.json', import.meta.url), 'utf8'));
+  const densite = Object.fromEntries(['Étoffe', 'Fleur', 'Galet', 'Laine', 'Liquide'].map(c => [c, d[c]]));
+  const c2 = { items: [], densite, ressources: Object.fromEntries(R.map(([id, nom, type, niveau]) => [id, { id, nom, type, niveau }])) };
+  const h = organiser({ taches: R.map(([id]) => ({ kind: 'ressource', id })) }, c2);
+  const g = h[0].groupes.map(x => `${x.categories.join('+')} ${x.niveauMin}-${x.niveauMax}`);
+  assert.deepEqual(g, ['Étoffe 1-100', 'Étoffe+Fleur+Galet+Laine+Liquide 180-200']);
 });

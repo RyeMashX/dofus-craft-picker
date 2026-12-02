@@ -184,9 +184,75 @@ export function calculerPlan(catalogue, base, p, minutes, maintenant = Date.now(
 }
 
 // ---------- présentation ----------
-// Une ligne par objet (un équipement peut demander courbe + annonces), groupée par HDV puis par catégorie.
-// Les petites catégories (< 3 lignes) sont fusionnées avec la suivante, jusqu'à ~12 lignes par groupe.
-export function organiser(plan, catalogue, { minGroupe = 3, maxGroupe = 12 } = {}) {
+// Une ligne par objet (un équipement peut demander courbe + annonces), groupée par HDV puis en groupes de filtres.
+// Un groupe = des catégories + une tranche de niveau, c'est-à-dire un réglage des filtres de l'HDV.
+// Le découpage minimise le temps de scan estimé : pour chaque groupe, un forfait de réglage des filtres
+// plus le nombre d'objets que l'HDV affiche (densité du jeu par catégorie et niveau, cf. scripts/densite.mjs).
+// On évite ainsi « beaucoup de catégories × tranche de niveau large ».
+export const REGLAGE = 20;      // coût d'un changement de filtres, en objets parcourus
+export const PAR_CATEGORIE = 3; // coût de chaque case de catégorie à cocher
+
+// Nombre d'objets affichés par l'HDV pour une catégorie entre deux niveaux (sommes cumulées par niveau)
+function compteur(catalogue) {
+  const cumul = new Map();
+  const ajouter = (c, l, k) => { if (!cumul.has(c)) cumul.set(c, new Float64Array(202)); cumul.get(c)[Math.min(Math.max(+l, 0), 200) + 1] += k; };
+  if (catalogue.densite) for (const [c, d] of Object.entries(catalogue.densite)) for (const [l, k] of Object.entries(d)) ajouter(c, l, k);
+  // sans densité (anciens catalogues, tests) : les objets connus du catalogue
+  else for (const o of [...catalogue.items, ...Object.values(catalogue.ressources)]) ajouter(o.type, o.niveau ?? 0, 1);
+  for (const t of cumul.values()) for (let i = 1; i < t.length; i++) t[i] += t[i - 1];
+  return (c, a, b) => { const t = cumul.get(c); return t ? t[Math.min(b, 200) + 1] - t[Math.max(a, 0)] : 0; };
+}
+
+// Découpe les lignes d'un HDV en groupes de filtres de coût total minimal (agglomération gloutonne puis
+// améliorations locales). Les paquets (catégorie, niveau) sont indivisibles : le filtre ne sépare pas deux
+// objets de même catégorie et de même niveau.
+export function grouperParCout(lignes, compte, { maxGroupe = 12, reglage = REGLAGE, parCategorie = PAR_CATEGORIE } = {}) {
+  const paquets = new Map();
+  for (const l of lignes) { const k = `${l.categorie}|${l.niveau}`; (paquets.get(k) ?? paquets.set(k, { categorie: l.categorie, niveau: l.niveau, lignes: [] }).get(k)).lignes.push(l); }
+  // résumé d'un groupe de paquets : tranche, lignes par catégorie, taille, coût
+  const resume = g => {
+    let min = Infinity, max = -Infinity, taille = 0; const cats = new Map();
+    for (const p of g) { min = Math.min(min, p.niveau); max = Math.max(max, p.niveau); taille += p.lignes.length; cats.set(p.categorie, (cats.get(p.categorie) ?? 0) + p.lignes.length); }
+    let n = 0; for (const [c, k] of cats) n += Math.max(compte(c, min, max), k);
+    return { g, taille, cout: g.length ? reglage + parCategorie * cats.size + n : 0 };
+  };
+  // 1. agglomération : on fusionne la paire qui fait gagner le plus, tant qu'une fusion ne coûte pas plus cher
+  let G = [...paquets.values()].map(p => resume([p]));
+  const gainDe = (A, B) => A.taille + B.taille > maxGroupe ? -Infinity : A.cout + B.cout - resume([...A.g, ...B.g]).cout;
+  let M = G.map((A, i) => G.map((B, j) => j > i ? gainDe(A, B) : -Infinity));
+  for (;;) {
+    let bi = -1, bj = -1, bg = -Infinity;
+    for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) if (M[i][j] > bg) { bg = M[i][j]; bi = i; bj = j; }
+    if (bi < 0 || bg < 0) break;
+    G[bi] = resume([...G[bi].g, ...G[bj].g]); G.splice(bj, 1); M.splice(bj, 1); M.forEach(r => r.splice(bj, 1));
+    for (let k = 0; k < G.length; k++) { if (k < bi) M[k][bi] = gainDe(G[k], G[bi]); else if (k > bi) M[bi][k] = gainDe(G[bi], G[k]); }
+  }
+  // 2. améliorations : déplacer un paquet vers un autre groupe (ou un groupe à lui seul) si le total baisse
+  for (let tour = 0, mieux = true; mieux && tour < 20; tour++) {
+    mieux = false;
+    for (let i = 0; i < G.length; i++) for (const p of [...G[i].g]) {
+      const sans = resume(G[i].g.filter(x => x !== p));
+      let best = { gain: 1e-9, j: null, cible: null };
+      G.forEach((B, j) => {
+        if (j === i || B.taille + p.lignes.length > maxGroupe) return;
+        const avec = resume([...B.g, p]), gain = G[i].cout + B.cout - sans.cout - avec.cout;
+        if (gain > best.gain) best = { gain, j, cible: avec };
+      });
+      if (sans.g.length) { const seul = resume([p]), gain = G[i].cout - sans.cout - seul.cout; if (gain > best.gain) best = { gain, j: -1, cible: seul }; }
+      if (best.j === null) continue;
+      G[i] = sans; if (best.j === -1) G.push(best.cible); else G[best.j] = best.cible;
+      mieux = true;
+    }
+    G = G.filter(x => x.g.length);
+  }
+  return G.map(({ g, cout }) => {
+    const ls = g.flatMap(p => p.lignes);
+    return { categories: [...new Set(g.map(p => p.categorie))].sort(compareCategorie), lignes: ls,
+      niveauMin: Math.min(...ls.map(l => l.niveau)), niveauMax: Math.max(...ls.map(l => l.niveau)), cout };
+  });
+}
+
+export function organiser(plan, catalogue, { maxGroupe = 12, reglage = REGLAGE, parCategorie = PAR_CATEGORIE } = {}) {
   const items = new Map(catalogue.items.map(i => [i.id, i]));
   // quelques ingrédients sont eux-mêmes des équipements (catégorie Épée, Anneau…) : ils se trouvent à l'HDV Équipements
   const typesEquipement = new Set(catalogue.items.map(i => i.type));
@@ -204,56 +270,15 @@ export function organiser(plan, catalogue, { minGroupe = 3, maxGroupe = 12 } = {
   const ordreKinds = { volume: 0, prixItem: 1, ressource: 2 };
   lignes.forEach(l => l.kinds.sort((a, b) => ordreKinds[a] - ordreKinds[b]));
 
+  const compte = compteur(catalogue);
   const hdvs = [];
   for (const hdv of ORDRE_HDV) {
-    const parCat = new Map();
-    for (const l of lignes.values()) if (l.hdv === hdv) (parCat.get(l.categorie) ?? parCat.set(l.categorie, []).get(l.categorie)).push(l);
-    const cats = [...parCat.keys()].sort(compareCategorie);
-    // fusion : une petite catégorie (ou un petit groupe) rejoint son voisin tant que le total reste raisonnable
-    const groupes = [];
-    for (const c of cats) {
-      const ls = parCat.get(c), g = groupes.at(-1);
-      if (g && (g.lignes.length < minGroupe || ls.length < minGroupe) && g.lignes.length + ls.length <= maxGroupe) { g.categories.push(c); g.lignes.push(...ls); }
-      else groupes.push({ categories: [c], lignes: [...ls] });
-    }
-    // un groupe encore trop petit rejoint le suivant (ou le précédent), même au-delà de la taille cible
-    for (let i = 0; i < groupes.length; i++) {
-      if (groupes[i].lignes.length >= minGroupe || groupes.length === 1) continue;
-      const j = i + 1 < groupes.length ? i + 1 : i - 1;
-      const [a, b] = j > i ? [groupes[i], groupes[j]] : [groupes[j], groupes[i]];
-      a.categories.push(...b.categories); a.lignes.push(...b.lignes);
-      groupes.splice(j > i ? j : i, 1);
-      i = -1;
-    }
-    // un gros groupe d'une seule catégorie est découpé par tranches de niveau (filtre niveau de l'HDV)
-    const final = [];
-    for (const g of groupes) {
-      if (g.lignes.length <= maxGroupe * 1.5) { final.push(g); continue; }
-      // paquets par niveau (indivisibles : le filtre ne sépare pas deux objets de même niveau), empilés en tranches
-      const paquets = new Map();
-      for (const l of g.lignes) (paquets.get(l.niveau) ?? paquets.set(l.niveau, []).get(l.niveau)).push(l);
-      const niveaux = [...paquets.keys()].sort((x, y) => x - y);
-      let cour = [];
-      for (const n of niveaux) {
-        const pq = paquets.get(n);
-        if (cour.length && cour.length + pq.length > maxGroupe) { final.push({ categories: g.categories, lignes: cour, tranche: true }); cour = []; }
-        cour.push(...pq);
-      }
-      if (cour.length) final.push({ categories: g.categories, lignes: cour, tranche: true });
-      // une tranche trop petite ne vaut pas un changement de filtre : elle rejoint sa voisine
-      const debut = final.findIndex(x => x.categories === g.categories);
-      for (let i = final.length - 1; i > debut; i--) {
-        if (final[i].lignes.length < minGroupe || final[i - 1].lignes.length < minGroupe) { final[i - 1].lignes.push(...final[i].lignes); final.splice(i, 1); }
-      }
-      if (final.at(-1).lignes.length === g.lignes.length) final.at(-1).tranche = false; // une seule tranche
-    }
-    for (const gr of final) {
-      gr.lignes.sort((a, b) => compareDofus(a.nom, b.nom));
-      gr.niveauMin = Math.min(...gr.lignes.map(l => l.niveau));
-      gr.niveauMax = Math.max(...gr.lignes.map(l => l.niveau));
-    }
-    const groupesFinal = final;
-    if (groupesFinal.length) hdvs.push({ hdv, groupes: groupesFinal });
+    const ls = [...lignes.values()].filter(l => l.hdv === hdv);
+    if (!ls.length) continue;
+    const groupes = grouperParCout(ls, compte, { maxGroupe, reglage, parCategorie });
+    for (const g of groupes) g.lignes.sort((a, b) => compareDofus(a.nom, b.nom));
+    groupes.sort((a, b) => compareCategorie(a.categories[0], b.categories[0]) || a.niveauMin - b.niveauMin);
+    hdvs.push({ hdv, groupes });
   }
   return hdvs;
 }

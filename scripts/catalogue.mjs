@@ -5,6 +5,7 @@
 // et la liste unique des ressources utilisées. Les objets de percepteur et les prysmaradites sont exclus.
 
 import { writeFile, mkdir } from 'node:fs/promises';
+import { densite, typesDuCatalogue } from './densite.mjs';
 
 const API = 'https://api.dofusdb.fr';
 const [min = 190, max = 200] = process.argv.slice(2).map(Number);
@@ -101,6 +102,7 @@ const catalogue = {
   items,
   ressources,
 };
+catalogue.densite = await densite(typesDuCatalogue(catalogue));
 
 await mkdir('data', { recursive: true });
 await writeFile('data/catalogue.json', JSON.stringify(catalogue, null, 1));
