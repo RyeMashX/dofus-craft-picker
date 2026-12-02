@@ -114,7 +114,7 @@ export function renderCraft(ctx) {
       <div class="spacer"></div><button id="cp-generer" class="regen" title="Recalculer une recommandation à partir du budget (remplace le plan actuel)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12 1.8v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Régénérer</span></button></div>
     <div class="row small"><label class="sel muted">Budget <input id="budget" type="text" inputmode="decimal" class="num" value="${S.etat.budget}"> M</label></div>
     <div class="kpis kpis4">
-      <div class="kpi"><div class="v ok">${fmtK(ev.marge)}</div><div class="l">marge, ${pct(ev.rendement)}</div></div>
+      <div class="kpi"><div class="v ${ev.marge < 0 ? 'bad' : 'ok'}">${fmtK(ev.marge)}</div><div class="l">marge, ${pct(ev.rendement)}</div></div>
       <div class="kpi"><div class="v${depasseBudget ? ' bad' : ''}">${fmtK(ev.capital)}</div><div class="l">à investir sur ${fmtK(budget)}</div></div>
       <div class="kpi"><div class="v">${ev.crafts}</div><div class="l">crafts</div></div>
       <div class="kpi"><div class="v">${pctConf(ev.confiance)}</div><div class="l">confiance moyenne</div></div>

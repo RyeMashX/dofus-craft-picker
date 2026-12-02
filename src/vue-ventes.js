@@ -137,7 +137,7 @@ export function renderVentes(ctx) {
     <div class="kpis kpis4">
       <div class="kpi"><div class="v">${lignes.length}${filtre ? `<span class="muted small"> / ${toutes.length}</span>` : ''}</div><div class="l">lignes${drafts ? `, dont ${drafts} craftée${drafts > 1 ? 's' : ''}` : ''}</div></div>
       <div class="kpi"><div class="v">${fmtK(somme(l => l.prix))}</div><div class="l">valeur affichée</div></div>
-      <div class="kpi"><div class="v ok">${fmtK(somme(marge))} <span class="kpi-pct">${pct(rdtGlobal)}</span></div><div class="l" title="Marge rapportée au coût (craft + FM) des lignes qui ont un prix">marge attendue</div></div>
+      <div class="kpi"><div class="v ${somme(marge) < 0 ? 'bad' : 'ok'}">${fmtK(somme(marge))} <span class="kpi-pct">${pct(rdtGlobal)}</span></div><div class="l" title="Marge rapportée au coût (craft + FM) des lignes qui ont un prix">marge attendue</div></div>
       <div class="kpi"><div class="v">${fmtK(somme(l => (l.coutCraft ?? 0) + (l.coutFm ?? 0)))}</div><div class="l">immobilisé</div></div>
     </div>
     <div class="row">
