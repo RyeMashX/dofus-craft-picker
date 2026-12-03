@@ -554,3 +554,14 @@ i.ca { background: #4a5468; } i.mg { background: var(--ok, #4caf50); } i.mg.neg,
 .cat-svg { width: 18px; height: 18px; flex: none; vertical-align: middle; }
 .cat-svg g { fill: none; stroke: #c9c7e3; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .menu-btn .cat-svg, .menu-liste .cat-svg { width: 20px; height: 20px; }
+/* graphe CA / marge : ligne de zéro, marge négative sous l'axe */
+.gt-col { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; border-bottom: 0; }
+.gt-pos, .gt-neg { display: flex; justify-content: center; gap: 1px; }
+.gt-pos { align-items: flex-end; border-bottom: 1px solid #3a3e48; }
+.gt-neg { align-items: flex-start; }
+.gt-neg i.mg { border-radius: 0 0 2px 2px; }
+.gt-col i.ca-vide { display: block; width: 42%; max-width: 16px; }
+.gt-axe { display: block; position: relative; }
+.gt-axe-in { position: absolute; inset: 0 0 14px 0; }
+.gt-axe-in span { position: absolute; right: 0; transform: translateY(-50%); }
+.gt-barres.a-neg { background: none; }

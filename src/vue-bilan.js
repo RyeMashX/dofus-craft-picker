@@ -75,7 +75,10 @@ export function renderBilan(ctx) {
     const parCle = new Map(barres.map(x => [x.cle, x]));
     for (const l of retenues) parCle.get(debutDe(F.grain, dateDe(l)).getTime())?.ventes.push(l);
     for (const x of barres) { x.ca = x.ventes.reduce((s, l) => s + l.prix, 0); x.marge = x.ventes.reduce((s, l) => s + (marge(l) ?? 0), 0); }
-    const max = Math.max(...barres.map(x => Math.max(x.ca, Math.abs(x.marge))), 1);
+    // échelle : du plus bas (marge négative éventuelle) au plus haut ; zéro = ligne de base
+    const max = Math.max(...barres.map(x => Math.max(x.ca, x.marge)), 1);
+    const min = Math.min(...barres.map(x => x.marge), 0);
+    const etendue = max - min, hPos = 100 * max / etendue, hNeg = 100 - hPos;
     const pas = barres.length > 45 ? Math.ceil(barres.length / 30) : barres.length > 20 ? 2 : 1;   // un libellé sur n
     const totalCa = barres.reduce((s, x) => s + x.ca, 0), totalMg = barres.reduce((s, x) => s + x.marge, 0);
     const bulle = (x, k) => {
@@ -94,11 +97,13 @@ export function renderBilan(ctx) {
     return `<div class="gr gr-large"><div class="gt-tete"><h4>Chiffre d'affaires et marge</h4>
         <span class="muted small">CA ${fmtK(totalCa)} · marge <b class="${totalMg < 0 ? 'bad' : 'ok'}">${fmtK(totalMg)}</b></span><span class="spacer"></span>
         <div id="bl-grain" class="seg small">${Object.entries(GRAINS).map(([k, v]) => `<button data-grain="${k}" class="${F.grain === k ? 'on' : ''}">${v.lib}</button>`).join('')}</div></div>
-      <div class="gt"><div class="gt-axe"><span>${fmtK(max)}</span><span>${fmtK(max / 2)}</span><span>0</span></div>
-        <div class="gt-barres">${barres.map((x, k) => `<div class="gt-b${x.ventes.length ? '' : ' vide'}">
+      <div class="gt"><div class="gt-axe"><div class="gt-axe-in">
+          <span style="top:0">${fmtK(max)}</span>${min < 0 ? '' : `<span style="top:50%">${fmtK(max / 2)}</span>`}<span style="top:${hPos.toFixed(1)}%">0</span>${min < 0 ? `<span style="top:100%">${fmtK(min)}</span>` : ''}</div></div>
+        <div class="gt-barres${min < 0 ? ' a-neg' : ''}" style="--zero:${hPos.toFixed(1)}%">${barres.map((x, k) => `<div class="gt-b${x.ventes.length ? '' : ' vide'}">
           ${x.ventes.length ? bulle(x, k) : ''}
-          ${barres.length <= 16 && x.ventes.length ? `<span class="gt-val" style="bottom:${(100 * Math.max(x.ca, Math.abs(x.marge)) / max).toFixed(1)}%"><b class="${x.marge < 0 ? 'bad' : 'ok'}">${fmtK(x.marge)}</b><br>${fmtK(x.ca)}</span>` : ''}
-          <div class="gt-col"><i class="ca" style="height:${(100 * x.ca / max).toFixed(1)}%"></i><i class="mg${x.marge < 0 ? ' neg' : ''}" style="height:${(100 * Math.abs(x.marge) / max).toFixed(1)}%"></i></div>
+          ${barres.length <= 16 && x.ventes.length ? `<span class="gt-val" style="bottom:${(hNeg + 100 * Math.max(x.ca, x.marge) / etendue).toFixed(1)}%"><b class="${x.marge < 0 ? 'bad' : 'ok'}">${fmtK(x.marge)}</b><br>${fmtK(x.ca)}</span>` : ''}
+          <div class="gt-col"><div class="gt-pos" style="height:${hPos.toFixed(1)}%"><i class="ca" style="height:${(100 * x.ca / max).toFixed(1)}%"></i><i class="mg" style="height:${(x.marge > 0 ? 100 * x.marge / max : 0).toFixed(1)}%"></i></div>
+            ${min < 0 ? `<div class="gt-neg" style="height:${hNeg.toFixed(1)}%"><i class="ca-vide"></i><i class="mg neg" style="height:${(x.marge < 0 ? 100 * x.marge / min : 0).toFixed(1)}%"></i></div>` : ''}</div>
           <span class="gt-l">${k % pas === 0 ? g.titre(x.d) : ''}</span></div>`).join('')}</div></div>
       <p class="gr-leg"><i class="ca"></i> chiffre d'affaires <i class="mg"></i> marge${coupe ? ` · ${MAX_BARRES} dernières périodes seulement : choisis une granularité plus large` : ''} · survole une barre pour le détail</p></div>`;
   })();
