@@ -80,13 +80,14 @@ export function etatItem(it, base, maintenant = Date.now(), maxJaunes = 2) {
 
 // ---------- ordre alphabétique de Dofus ----------
 // L'HDV trié par nom range les caractères spéciaux (â, é, è, œ…) après le z.
-// Clé : lettres et chiffres ASCII dans l'ordre usuel (sans casse), le reste après.
+// Le tri tient compte de la casse, comme l'ordre des codes de caractères : chiffres, puis MAJUSCULES, puis
+// minuscules (« Baguette Range » avant « Baguette de Malléfisk », car R majuscule passe avant d minuscule).
+// Clé : chiffres et lettres ASCII par code, l'espace et la ponctuation avant, le reste après.
 function cle(ch) {
-  const c = ch.toLowerCase();
-  if (/[a-z0-9]/.test(c)) return c.charCodeAt(0);
-  if (c === ' ') return 1;
-  if (/['’\-.,]/.test(c)) return 2 + c.charCodeAt(0) / 1000;
-  return 1000 + c.codePointAt(0);
+  if (/[A-Za-z0-9]/.test(ch)) return ch.charCodeAt(0);
+  if (ch === ' ') return 1;
+  if (/['’\-.,]/.test(ch)) return 2 + ch.charCodeAt(0) / 1000;
+  return 1000 + ch.toLowerCase().codePointAt(0);
 }
 export function compareDofus(a, b) {
   const n = Math.min(a.length, b.length);

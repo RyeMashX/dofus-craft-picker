@@ -59,3 +59,9 @@ test('HDV d\'une ressource : équipements, consommables (potion…) ou ressource
   assert.equal(hdvDe('Friandise', eq), 'consommables');
   assert.equal(hdvDe('Minerai', eq), 'ressources');
 });
+
+test('compareDofus : majuscules avant minuscules, comme l\'HDV', () => {
+  const hdv = ['Baguette Héroclite', 'Baguette Imologie', 'Baguette Range', 'Baguette de Malléfisk', 'Baguette de Torkélonia',
+    'Baguette des égarés', 'Baguette du Pandamonium', 'Balance-Fléau de Misère'];
+  assert.deepEqual([...hdv].reverse().sort(compareDofus), hdv);
+});
