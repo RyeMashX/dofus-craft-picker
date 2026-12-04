@@ -138,5 +138,22 @@ test('organiser : une ressource de bas niveau ne force pas toutes les catégorie
   const c2 = { items: [], densite, ressources: Object.fromEntries(R.map(([id, nom, type, niveau]) => [id, { id, nom, type, niveau }])) };
   const h = organiser({ taches: R.map(([id]) => ({ kind: 'ressource', id })) }, c2);
   const g = h[0].groupes.map(x => `${x.categories.join('+')} ${x.niveauMin}-${x.niveauMax}`);
-  assert.deepEqual(g, ['Étoffe 1-100', 'Étoffe+Fleur+Galet+Laine+Liquide 180-200']);
+  assert.deepEqual(g, ['Étoffe+Fleur+Laine+Liquide 200-200', 'Galet+Liquide 180-195', 'Étoffe 1-100']);
+});
+
+test('organiser : tranches sans recouvrement, coupe par catégories au-delà de 20, ordre décroissant', () => {
+  // 30 équipements niveau 200 sur 6 catégories, 2 au niveau 150 : la tranche 200 est coupée, jamais de chevauchement
+  const T = ['Amulette', 'Anneau', 'Bottes', 'Cape', 'Ceinture', 'Chapeau'];
+  const items = [];
+  for (let i = 0; i < 30; i++) items.push({ id: i + 1, nom: `Objet ${i}`, type: T[i % 6], niveau: 200 });
+  items.push({ id: 100, nom: 'Bas A', type: 'Anneau', niveau: 150 }, { id: 101, nom: 'Bas B', type: 'Cape', niveau: 150 });
+  const h = organiser({ taches: items.map(i => ({ kind: 'prixItem', id: i.id })) }, { items, ressources: {} });
+  const g = h[0].groupes;
+  assert.deepEqual(g.map(x => [x.categories.join('+'), x.niveauMin, x.niveauMax, x.lignes.length]),
+    [['Amulette+Anneau+Bottes', 200, 200, 15], ['Cape+Ceinture+Chapeau', 200, 200, 15], ['Anneau+Cape', 150, 150, 2]]);
+  // aucune paire (catégorie, niveau) n'est dans deux groupes
+  const vus = new Set();
+  for (const x of g) for (const c of x.categories) for (let n = x.niveauMin; n <= x.niveauMax; n++) {
+    const k = c + n; assert.ok(!vus.has(k) || x.categories.length === 0, k); vus.add(k);
+  }
 });

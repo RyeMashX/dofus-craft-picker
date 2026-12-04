@@ -186,11 +186,14 @@ export function calculerPlan(catalogue, base, p, minutes, maintenant = Date.now(
 // ---------- présentation ----------
 // Une ligne par objet (un équipement peut demander courbe + annonces), groupée par HDV puis en groupes de filtres.
 // Un groupe = des catégories + une tranche de niveau, c'est-à-dire un réglage des filtres de l'HDV.
-// Le découpage minimise le temps de scan estimé : pour chaque groupe, un forfait de réglage des filtres
-// plus le nombre d'objets que l'HDV affiche (densité du jeu par catégorie et niveau, cf. scripts/densite.mjs).
-// On évite ainsi « beaucoup de catégories × tranche de niveau large ».
-export const REGLAGE = 20;      // coût d'un changement de filtres, en objets parcourus
-export const PAR_CATEGORIE = 3; // coût de chaque case de catégorie à cocher
+// Découpage en tranches de niveau sans recouvrement, du niveau 200 vers le bas (jamais deux fois le même objet) :
+//  - on ajoute des niveaux à la tranche tant qu'elle compte moins de MIN_GROUPE objets ;
+//  - on n'élargit plus si l'HDV afficherait plus de MAX_AFFICHES objets (densité du jeu, cf. scripts/densite.mjs) ;
+//  - une tranche de plus de MAX_GROUPE objets est coupée par catégories (ordre alphabétique, catégories entières).
+// Les groupes suivent l'ordre des tranches puis des catégories : les niveaux ne changent qu'entre deux tranches.
+export const MIN_GROUPE = 5;
+export const MAX_GROUPE = 20;
+export const MAX_AFFICHES = 40;
 
 // Nombre d'objets affichés par l'HDV pour une catégorie entre deux niveaux (sommes cumulées par niveau)
 function compteur(catalogue) {
@@ -203,56 +206,46 @@ function compteur(catalogue) {
   return (c, a, b) => { const t = cumul.get(c); return t ? t[Math.min(b, 200) + 1] - t[Math.max(a, 0)] : 0; };
 }
 
-// Découpe les lignes d'un HDV en groupes de filtres de coût total minimal (agglomération gloutonne puis
-// améliorations locales). Les paquets (catégorie, niveau) sont indivisibles : le filtre ne sépare pas deux
-// objets de même catégorie et de même niveau.
-export function grouperParCout(lignes, compte, { maxGroupe = 12, reglage = REGLAGE, parCategorie = PAR_CATEGORIE } = {}) {
-  const paquets = new Map();
-  for (const l of lignes) { const k = `${l.categorie}|${l.niveau}`; (paquets.get(k) ?? paquets.set(k, { categorie: l.categorie, niveau: l.niveau, lignes: [] }).get(k)).lignes.push(l); }
-  // résumé d'un groupe de paquets : tranche, lignes par catégorie, taille, coût
-  const resume = g => {
-    let min = Infinity, max = -Infinity, taille = 0; const cats = new Map();
-    for (const p of g) { min = Math.min(min, p.niveau); max = Math.max(max, p.niveau); taille += p.lignes.length; cats.set(p.categorie, (cats.get(p.categorie) ?? 0) + p.lignes.length); }
-    let n = 0; for (const [c, k] of cats) n += Math.max(compte(c, min, max), k);
-    return { g, taille, cout: g.length ? reglage + parCategorie * cats.size + n : 0 };
+// Découpe les lignes d'un HDV en groupes de filtres (cf. règles ci-dessus)
+export function grouperParTranches(lignes, compte, { min = MIN_GROUPE, max = MAX_GROUPE, maxAffiches = MAX_AFFICHES } = {}) {
+  const niveaux = [...new Set(lignes.map(l => l.niveau))].sort((a, b) => b - a);
+  // objets affichés par l'HDV pour ces lignes entre deux niveaux (au moins les lignes elles-mêmes)
+  const affiches = (ls, bas, haut) => {
+    const parCat = new Map(); ls.forEach(l => parCat.set(l.categorie, (parCat.get(l.categorie) ?? 0) + 1));
+    let n = 0; for (const [c, k] of parCat) n += Math.max(compte(c, bas, haut), k);
+    return n;
   };
-  // 1. agglomération : on fusionne la paire qui fait gagner le plus, tant qu'une fusion ne coûte pas plus cher
-  let G = [...paquets.values()].map(p => resume([p]));
-  const gainDe = (A, B) => A.taille + B.taille > maxGroupe ? -Infinity : A.cout + B.cout - resume([...A.g, ...B.g]).cout;
-  let M = G.map((A, i) => G.map((B, j) => j > i ? gainDe(A, B) : -Infinity));
-  for (;;) {
-    let bi = -1, bj = -1, bg = -Infinity;
-    for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) if (M[i][j] > bg) { bg = M[i][j]; bi = i; bj = j; }
-    if (bi < 0 || bg < 0) break;
-    G[bi] = resume([...G[bi].g, ...G[bj].g]); G.splice(bj, 1); M.splice(bj, 1); M.forEach(r => r.splice(bj, 1));
-    for (let k = 0; k < G.length; k++) { if (k < bi) M[k][bi] = gainDe(G[k], G[bi]); else if (k > bi) M[bi][k] = gainDe(G[bi], G[k]); }
-  }
-  // 2. améliorations : déplacer un paquet vers un autre groupe (ou un groupe à lui seul) si le total baisse
-  for (let tour = 0, mieux = true; mieux && tour < 20; tour++) {
-    mieux = false;
-    for (let i = 0; i < G.length; i++) for (const p of [...G[i].g]) {
-      const sans = resume(G[i].g.filter(x => x !== p));
-      let best = { gain: 1e-9, j: null, cible: null };
-      G.forEach((B, j) => {
-        if (j === i || B.taille + p.lignes.length > maxGroupe) return;
-        const avec = resume([...B.g, p]), gain = G[i].cout + B.cout - sans.cout - avec.cout;
-        if (gain > best.gain) best = { gain, j, cible: avec };
-      });
-      if (sans.g.length) { const seul = resume([p]), gain = G[i].cout - sans.cout - seul.cout; if (gain > best.gain) best = { gain, j: -1, cible: seul }; }
-      if (best.j === null) continue;
-      G[i] = sans; if (best.j === -1) G.push(best.cible); else G[best.j] = best.cible;
-      mieux = true;
+  const tranches = [];
+  let cur = null;
+  for (const niv of niveaux) {
+    const ls = lignes.filter(l => l.niveau === niv);
+    if (cur && cur.lignes.length < min && affiches([...cur.lignes, ...ls], niv, cur.haut) <= maxAffiches) {
+      cur.lignes.push(...ls); cur.bas = niv;
+    } else {
+      cur = { haut: niv, bas: niv, lignes: [...ls] }; tranches.push(cur);
     }
-    G = G.filter(x => x.g.length);
   }
-  return G.map(({ g, cout }) => {
-    const ls = g.flatMap(p => p.lignes);
-    return { categories: [...new Set(g.map(p => p.categorie))].sort(compareCategorie), lignes: ls,
-      niveauMin: Math.min(...ls.map(l => l.niveau)), niveauMax: Math.max(...ls.map(l => l.niveau)), cout };
-  });
+  const groupes = [];
+  for (const t of tranches) {
+    const cats = [...new Set(t.lignes.map(l => l.categorie))].sort(compareCategorie);
+    const k = Math.ceil(t.lignes.length / max), cible = t.lignes.length / k;
+    let paquet = [];
+    const fermer = () => { if (paquet.length) groupes.push(paquet); paquet = []; };
+    cats.forEach((c, i) => {
+      const lc = t.lignes.filter(l => l.categorie === c);
+      // nouvelle coupe si le paquet a atteint sa part, ou si ajouter cette catégorie le ferait trop déborder
+      if (paquet.length && (paquet.length >= cible || paquet.length + lc.length > max)) fermer();
+      paquet.push(...lc);
+    });
+    fermer();
+  }
+  return groupes.map(ls => ({
+    categories: [...new Set(ls.map(l => l.categorie))].sort(compareCategorie), lignes: ls,
+    niveauMin: Math.min(...ls.map(l => l.niveau)), niveauMax: Math.max(...ls.map(l => l.niveau)),
+  }));
 }
 
-export function organiser(plan, catalogue, { maxGroupe = 12, reglage = REGLAGE, parCategorie = PAR_CATEGORIE } = {}) {
+export function organiser(plan, catalogue, reglages = {}) {
   const items = new Map(catalogue.items.map(i => [i.id, i]));
   // quelques ingrédients sont eux-mêmes des équipements (catégorie Épée, Anneau…) : ils se trouvent à l'HDV Équipements
   const typesEquipement = new Set(catalogue.items.map(i => i.type));
@@ -275,9 +268,8 @@ export function organiser(plan, catalogue, { maxGroupe = 12, reglage = REGLAGE, 
   for (const hdv of ORDRE_HDV) {
     const ls = [...lignes.values()].filter(l => l.hdv === hdv);
     if (!ls.length) continue;
-    const groupes = grouperParCout(ls, compte, { maxGroupe, reglage, parCategorie });
+    const groupes = grouperParTranches(ls, compte, reglages);
     for (const g of groupes) g.lignes.sort((a, b) => compareDofus(a.nom, b.nom));
-    groupes.sort((a, b) => compareCategorie(a.categories[0], b.categories[0]) || a.niveauMin - b.niveauMin);
     hdvs.push({ hdv, groupes });
   }
   return hdvs;
