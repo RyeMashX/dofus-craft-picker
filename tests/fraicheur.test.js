@@ -65,3 +65,12 @@ test('compareDofus : majuscules avant minuscules, comme l\'HDV', () => {
     'Baguette des égarés', 'Baguette du Pandamonium', 'Balance-Fléau de Misère'];
   assert.deepEqual([...hdv].reverse().sort(compareDofus), hdv);
 });
+
+test('compareDofus : capes, apostrophes, « l\'Œil », « du Chalœil » (captures de l\'HDV)', () => {
+  const hdv = ['Cape Ovri', 'Cape Paztek', 'Cape Solution', "Cape d'Anerice", "Cape d'Atcham", 'Cape de Crânonier', 'Cape de Diondin',
+    'Cape de Glourdorak', 'Cape de Kongoku', 'Cape de Mantaze', 'Cape de Meno', "Cape de l'Œil Attentif", "Cape de l'Œil Putride",
+    'Cape de la Cour Sombre', 'Cape de la Dame du Hasard', 'Cape des Justiciers', 'Cape des Malveilleurs', 'Cape du Barbétoal',
+    'Cape du Chalœil', 'Cape du Cœur Saignant', 'Cape du Cœur Vaillant', 'Cape du Kamasterisk', 'Cape du Sinistrofu',
+    'Cape du Valet Veinard', 'Capibou', 'Capille', 'Carapace de Torkélonia', 'Chevelure de Tal Kasha', 'Dofusteuse'];
+  assert.deepEqual([...hdv].reverse().sort(compareDofus), hdv);
+});
