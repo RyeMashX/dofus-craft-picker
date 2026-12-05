@@ -66,10 +66,36 @@ export function renderAchats(ctx) {
   }
 
   const coches = (S.etat.achetes ??= {});
-  // lignes orphelines (équipement retiré du plan avant que le retrait ne gère les achats faits) : cochées → à revendre
-  const restants = new Set(L.crafts.map(c => c.nom));
-  const orphelines = L.achats.filter(a => a.pour.length && a.pour.every(x => !restants.has(x.nom)));
-  if (orphelines.length) {
+  // Réparation (une fois) : une version précédente prenait les composants des ressources à crafter pour des
+  // lignes orphelines. On remet les lignes du plan qui manquent, et les cochées parties à tort dans « À revendre ».
+  if (!L.repareSousCrafts) {
+    const noms = new Set((L.sousCrafts ?? []).map(x => x.nom));
+    if (L.signature === signaturePlan(plan)) {
+      const presents = new Set(L.achats.map(a => a.id));
+      for (const a of ev.achats) if (!presents.has(a.id) && a.pour.some(y => noms.has(y.nom))) L.achats.push(photoAchat(a, S, ev));
+    }
+    L.aRevendre = (L.aRevendre ?? []).filter(x => {
+      const aTort = String(x.pour).split(', ').some(n => noms.has(n)) && L.achats.some(a => a.id === x.id);
+      if (aTort) coches[x.id] = true;
+      return !aTort;
+    });
+    L.repareSousCrafts = true; ctx.sauverEtat();
+  }
+  // Lignes orphelines : plus aucun équipement du plan (ni ressource à crafter encore utile) ne s'en sert.
+  // Cochées → à revendre ; sinon retirées. Les ressources à crafter orphelines tombent d'abord, puis leurs composants.
+  const utiles = new Set(L.crafts.map(c => c.nom));
+  const orphe = x => x.pour?.length && x.pour.every(y => !utiles.has(y.nom ?? y));
+  let scs = L.sousCrafts ?? [], change = false;
+  for (let k = 0; k < 6; k++) {
+    const garde = scs.filter(x => !orphe(x));
+    garde.forEach(x => utiles.add(x.nom));
+    for (const x of scs) if (!garde.includes(x) && coches[`c${x.id}`]) { (L.aRevendre ??= []).push({ id: x.id, nom: `${x.nom} (crafté)`, iconId: x.iconId, q: x.q, cout: x.cout ?? 0, pour: x.pour.map(y => y.nom ?? y).join(', ') }); delete coches[`c${x.id}`]; }
+    if (garde.length === scs.length) break;
+    scs = garde; change = true;
+  }
+  L.sousCrafts = scs;
+  const orphelines = L.achats.filter(orphe);
+  if (orphelines.length || change) {
     for (const a of orphelines) if (coches[a.id]) { (L.aRevendre ??= []).push({ id: a.id, nom: a.nom, iconId: a.iconId, q: a.q, cout: a.plan?.cout ?? 0, pour: a.pour.map(x => x.nom).join(', ') }); delete coches[a.id]; }
     L.achats = L.achats.filter(a => !orphelines.includes(a));
     ctx.sauverEtat();
@@ -221,7 +247,10 @@ export function renderAchats(ctx) {
     const plan = { ...(S.etat.craftPlan ?? {}) }; delete plan[id]; S.etat.craftPlan = plan;
     const { ev: ev2 } = etatCraft(ctx);
     const neufs = new Map(ev2.achats.map(a => [a.id, a])), neufsC = new Map((ev2.sousCrafts ?? []).map(x => [x.id, x]));
-    const concerne = x => (x.pour ?? []).some(y => (y.nom ?? y) === nom);
+    // touchés : l'équipement et, de proche en proche, les ressources à crafter qui servaient à lui
+    const touches = new Set([nom]);
+    for (let k = 0; k < 6; k++) for (const x of L.sousCrafts ?? []) if ((x.pour ?? []).some(y => touches.has(y.nom ?? y))) touches.add(x.nom);
+    const concerne = x => (x.pour ?? []).some(y => touches.has(y.nom ?? y));
     L.crafts = L.crafts.filter(c => c.id !== id);
     // ressources déjà achetées qui ne servent plus (ou plus en totalité) : à revendre, hors KPIs
     const revendre = L.aRevendre ??= [];
