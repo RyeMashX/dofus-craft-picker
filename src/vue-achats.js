@@ -8,9 +8,8 @@ import { estIndispo } from './base.js';
 import { pastille } from './vue-donnees.js';
 import { venduALUnite } from './catalogue.js';
 import { logoCategorie } from './icones-cat.js';
-import { repartirDepense, itemsStop, offresToutes } from './craft-plan.js';
+import { repartirDepense, itemsStop } from './craft-plan.js';
 import { planAchat } from './lots.js';
-import { hdvDe, ORDRE_HDV, compareCategorie, compareDofus } from './fraicheur.js';
 import { ajouterVente } from './ventes.js';
 import { icone } from './vue-plan.js';
 
@@ -31,19 +30,48 @@ const photoAchat = (a, S, ev) => ({
 });
 const photoSousCraft = s => ({ id: s.id, nom: s.nom, iconId: s.iconId, metier: s.metier, q: s.q, cout: s.cout, achat: s.achat, composants: s.composants, pour: s.pour });
 
-// Photo de la liste d'achat au moment de la génération
+// Photo de la liste d'achat au moment de la génération.
+// En régénérant, ce qui a déjà été acheté (cases cochées) est conservé : une ligne encore nécessaire reste cochée
+// si l'achat couvre le besoin, sinon elle ne demande plus que le complément ; ce qui ne sert plus va dans « À revendre ».
 export function genererListeAchat(ctx) {
   const { S } = ctx;
-  const { ev, plan } = etatCraft(ctx);
+  const { ev, plan, offres, p } = etatCraft(ctx);
+  const ancien = S.etat.listeAchat, coches = S.etat.achetes ?? {};
+  const garder = ancien && !ancien.terminee;
+  // quantités déjà achetées, par ressource (lignes cochées, plus les achats faits sur une ligne de complément)
+  const deja = new Map(), dejaC = new Map(), infos = new Map();
+  if (garder) {
+    for (const a of ancien.achats) {
+      const q = (coches[a.id] ? a.q : 0) + (a.dejaAchete ?? 0);
+      if (q) { deja.set(a.id, q); infos.set(a.id, { a, cout: (coches[a.id] ? a.plan?.cout ?? 0 : 0) + (a.dejaCout ?? 0) }); }
+    }
+    for (const x of ancien.sousCrafts ?? []) if (coches[`c${x.id}`]) dejaC.set(x.id, x);
+  }
+  const achetes = {}, aRevendre = [...(garder ? ancien.aRevendre ?? [] : [])];
+  // ressources déjà craftées : toujours à crafter → cochées ; désormais achetées → comptées comme déjà en stock
+  const sousCrafts = (ev.sousCrafts ?? []).map(x => { if (dejaC.has(x.id)) { achetes[`c${x.id}`] = true; dejaC.delete(x.id); } return photoSousCraft(x); });
+  for (const [id, x] of dejaC) { deja.set(id, (deja.get(id) ?? 0) + x.q); infos.set(id, { a: { ...x, pour: x.pour ?? [] }, cout: (infos.get(id)?.cout ?? 0) + (x.cout ?? 0) }); }
+  const revendre = (a, q, cout, pour) => { if (q > 0) aRevendre.push({ id: a.id, nom: a.nom, iconId: a.iconId, q, cout, pour }); };
+  const achats = ev.achats.map(a => {
+    const ligne = photoAchat(a, S, ev), b = deja.get(a.id);
+    if (!b) return ligne;
+    deja.delete(a.id);
+    const { cout } = infos.get(a.id), cu = cout / b;
+    if (b >= a.q) { achetes[a.id] = true; revendre(a, b - a.q, cu * (b - a.q), 'surplus'); return { ...ligne, plan: ligne.plan && { ...ligne.plan, cout: cu * a.q } }; }
+    const reste = a.q - b;
+    return { ...ligne, q: reste, dejaAchete: b, dejaCout: cout, plan: offres[a.id] ? photoAchat({ ...a, q: reste, plan: planAchat(reste, offres[a.id], p) }, S, ev).plan : ligne.plan };
+  });
+  for (const [id, b] of deja) { const { a, cout } = infos.get(id); revendre(a, b, cout, a.pour.map(x => x.nom).join(', ') || 'plan précédent'); }
   S.etat.listeAchat = {
     date: Date.now(),
     signature: signaturePlan(plan),
     crafts: ev.lignes.map(l => ({ id: l.id, nom: l.nom, iconId: l.iconId, n: l.n, craftN: l.craftN, fmU: l.fmSource ? Math.round(l.fmN / l.n) : null, prixVente: l.prixVente })),
-    achats: ev.achats.map(a => photoAchat(a, S, ev)),
+    achats,
     // ressources moins chères à crafter (alliages…) : leurs composants sont dans les achats
-    sousCrafts: (ev.sousCrafts ?? []).map(photoSousCraft),
+    sousCrafts,
+    aRevendre,
   };
-  S.etat.achetes = {};
+  S.etat.achetes = achetes;
   ctx.sauverEtat();
 }
 
@@ -54,7 +82,6 @@ export function renderAchats(ctx) {
   const L = S.etat.listeAchat;
   const planVide = !ev.lignes.length;
   const generer = async () => {
-    if (L && Object.keys(S.etat.achetes ?? {}).length && !(await ctx.confirmer('Regénérer la liste ? Les cases cochées seront remises à zéro.', { ok: 'Regénérer' }))) return;
     genererListeAchat(ctx); ctx.toast('Liste d\'achat générée ✓'); ctx.renderTout();
   };
 
@@ -68,74 +95,6 @@ export function renderAchats(ctx) {
   }
 
   const coches = (S.etat.achetes ??= {});
-  // Réparation (une fois) : une version précédente prenait les composants des ressources à crafter pour des
-  // lignes orphelines. On remet les lignes du plan qui manquent, et les cochées parties à tort dans « À revendre ».
-  if (!L.repareSousCrafts) {
-    const noms = new Set((L.sousCrafts ?? []).map(x => x.nom));
-    if (L.signature === signaturePlan(plan)) {
-      const presents = new Set(L.achats.map(a => a.id));
-      for (const a of ev.achats) if (!presents.has(a.id) && a.pour.some(y => noms.has(y.nom))) L.achats.push(photoAchat(a, S, ev));
-    }
-    L.aRevendre = (L.aRevendre ?? []).filter(x => {
-      const aTort = String(x.pour).split(', ').some(n => noms.has(n)) && L.achats.some(a => a.id === x.id);
-      if (aTort) coches[x.id] = true;
-      return !aTort;
-    });
-    L.repareSousCrafts = true; ctx.sauverEtat();
-  }
-  // Cohérence : chaque composant d'une ressource à crafter doit avoir sa ligne d'achat (sauf s'il se crafte lui-même).
-  // Une ligne manquante est recréée depuis la recette mémorisée, au prix actuel ; une ligne existante non cochée
-  // à laquelle il manque cette part est complétée.
-  {
-    const nomsSC = new Set((L.sousCrafts ?? []).map(x => x.id));
-    const typesEq = new Set(S.catalogue.items.map(i => i.type));
-    const offres = offresToutes(S.base), p0 = ctx.params();
-    let ajoute = false;
-    // « À revendre » pour une ressource à crafter encore au plan : erreur d'une version précédente, on la remet cochée
-    const nomsSCn = new Set((L.sousCrafts ?? []).map(x => x.nom));
-    L.aRevendre = (L.aRevendre ?? []).filter(r => {
-      const aTort = String(r.pour).split(', ').some(n => nomsSCn.has(n));
-      if (aTort) { coches[r.id] = true; ajoute = true; }
-      return !aTort;
-    });
-    for (const x of L.sousCrafts ?? []) for (const c of x.composants ?? []) {
-      if (nomsSC.has(c.id)) continue;
-      const a = L.achats.find(y => y.id === c.id);
-      if (a && a.pour.some(y => y.nom === x.nom)) continue;
-      if (a && coches[a.id]) continue;
-      const res = S.catalogue.ressources[c.id] ?? { nom: c.nom };
-      const pour = [...(a?.pour ?? []), { nom: x.nom, q: c.q, iconId: x.iconId }];
-      const q = (a?.q ?? 0) + c.q;
-      const neuf = { id: c.id, nom: res.nom, type: res.type ?? '?', iconId: res.iconId, hdv: hdvDe(res.type, typesEq), q, pour,
-        plan: offres[c.id] ? planAchat(q, offres[c.id], p0) : null };
-      const ligne = photoAchat(neuf, S, ev);
-      if (a) L.achats[L.achats.indexOf(a)] = ligne; else L.achats.push(ligne);
-      ajoute = true;
-    }
-    if (ajoute) {
-      L.achats.sort((u, v) => ORDRE_HDV.indexOf(u.hdv) - ORDRE_HDV.indexOf(v.hdv) || compareCategorie(u.type, v.type) || compareDofus(u.nom, v.nom));
-      ctx.sauverEtat();
-    }
-  }
-  // Lignes orphelines : plus aucun équipement du plan (ni ressource à crafter encore utile) ne s'en sert.
-  // Cochées → à revendre ; sinon retirées. Les ressources à crafter orphelines tombent d'abord, puis leurs composants.
-  const utiles = new Set(L.crafts.map(c => c.nom));
-  const orphe = x => x.pour?.length && x.pour.every(y => !utiles.has(y.nom ?? y));
-  let scs = L.sousCrafts ?? [], change = false;
-  for (let k = 0; k < 6; k++) {
-    const garde = scs.filter(x => !orphe(x));
-    garde.forEach(x => utiles.add(x.nom));
-    for (const x of scs) if (!garde.includes(x) && coches[`c${x.id}`]) { (L.aRevendre ??= []).push({ id: x.id, nom: `${x.nom} (crafté)`, iconId: x.iconId, q: x.q, cout: x.cout ?? 0, pour: x.pour.map(y => y.nom ?? y).join(', ') }); delete coches[`c${x.id}`]; }
-    if (garde.length === scs.length) break;
-    scs = garde; change = true;
-  }
-  L.sousCrafts = scs;
-  const orphelines = L.achats.filter(orphe);
-  if (orphelines.length || change) {
-    for (const a of orphelines) if (coches[a.id]) { (L.aRevendre ??= []).push({ id: a.id, nom: a.nom, iconId: a.iconId, q: a.q, cout: a.plan?.cout ?? 0, pour: a.pour.map(x => x.nom).join(', ') }); delete coches[a.id]; }
-    L.achats = L.achats.filter(a => !orphelines.includes(a));
-    ctx.sauverEtat();
-  }
   const achats = L.achats;
   const fait = a => !!coches[a.id];
   const total = achats.reduce((s, a) => s + (a.plan?.cout ?? 0), 0);
@@ -176,7 +135,7 @@ export function renderAchats(ctx) {
         <span class="chev" aria-hidden="true"></span>
         ${ctx.boutonCopier(a.nom, venduALUnite(S.catalogue.ressources[a.id], S.catalogue) ? 'prixItem' : 'ressource')}
         ${icone(a.iconId)}
-        <span class="n">${a.plan?.risque && a.plan.risque !== 'faible' ? `<span class="risque risque-${a.plan.risque} mini" title="Risque ${a.plan.risque}${a.plan.penurie ? ', pénurie possible' : ''} : le prix peut monter pendant l'achat">!</span> ` : ''}${esc(a.nom)}</span>
+        <span class="n">${a.plan?.risque && a.plan.risque !== 'faible' ? `<span class="risque risque-${a.plan.risque} mini" title="Risque ${a.plan.risque}${a.plan.penurie ? ', pénurie possible' : ''} : le prix peut monter pendant l'achat">!</span> ` : ''}${esc(a.nom)}${a.dejaAchete ? ` <span class="muted small" title="Achetés avant la régénération de la liste">+ ${fmt(a.dejaAchete)} déjà achetés</span>` : ''}</span>
         <span class="c-q">${fmt(a.q)}</span>
         <span class="c-t">${a.plan ? fmtK(a.plan.cout) : '<span class="bad">?</span>'}</span>
         <span class="c-pu">${a.plan ? fmtK(a.plan.prixUnitaire) : '–'}${d != null && Math.abs(d) >= 0.05 ? `<em class="${d > 0 ? 'bad' : 'ok'}" title="Relevé après la liste : nouveau coût ${fmtK(a.plan.cout * (1 + d))}">${d > 0 ? '+' : ''}${Math.round(d * 100)} %</em>` : ''}</span>
@@ -239,7 +198,7 @@ export function renderAchats(ctx) {
     <div class="grp${sc.every(faitC) ? ' fini' : ''}"><div class="ac">${sc.map(ligneC).join('')}</div></div>` : '';
 
   // Fin des achats : dépense réelle → coût de craft corrigé, exemplaires « Crafté » dans Ventes
-  const estCoches = achats.filter(fait).reduce((s, a) => s + (a.plan?.cout ?? 0), 0);
+  const estCoches = achats.filter(fait).reduce((s, a) => s + (a.plan?.cout ?? 0), 0) + achats.reduce((s, a) => s + (a.dejaCout ?? 0), 0);
   const nonCoches = achats.length - nbFaits;
   const finHtml = L.terminee
     ? `<div class="fin-achats ok-bloc"><b>Achats terminés le ${dateCourte(L.terminee.date)}</b><span class="muted small">Dépensé ${fmtK(L.terminee.reel)} pour ${fmtK(L.terminee.estime)} estimés (${L.terminee.reel >= L.terminee.estime ? '+' : ''}${ctx.pct(L.terminee.reel / L.terminee.estime - 1)}). ${L.terminee.exemplaires} exemplaires « Crafté » dans Ventes.</span></div>`
@@ -261,7 +220,7 @@ export function renderAchats(ctx) {
       <div class="kpi"><div class="v">${achats.reduce((s, a) => s + (a.plan?.nbLots ?? 0), 0)}</div><div class="l">lots</div></div>
     </div>
     <div class="crafts-l">${L.crafts.map(c => `<span class="craft-c" title="${esc(c.nom)}">${icone(c.iconId)}<span class="n">${esc(c.nom)}</span><b>×${c.n}</b></span>`).join('')}</div>
-    ${(L.aRevendre ?? []).length ? `<div class="a-revendre"><div class="row"><b>À revendre</b><span class="muted small">déjà achetées pour un équipement retiré du plan, hors totaux</span></div>
+    ${(L.aRevendre ?? []).length ? `<div class="a-revendre"><div class="row"><b>À revendre</b><span class="muted small">déjà achetées mais plus nécessaires au plan, hors totaux</span></div>
       ${L.aRevendre.map((x, i) => `<div class="ar-l">${icone(x.iconId)}<span class="n">${esc(x.nom)}</span><span class="muted small">pour ${esc(x.pour)}</span><span class="spacer"></span><b>${fmt(x.q)}</b><span class="muted">${fmtK(x.cout)}</span><button class="secondary small" data-revendu="${i}" title="Revendue (ou gardée) : retirer de la liste">✓</button></div>`).join('')}</div>` : ''}
     ${blocRisque}
     ${corps}
