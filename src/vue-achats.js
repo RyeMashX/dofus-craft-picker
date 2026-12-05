@@ -16,6 +16,19 @@ const HDV = { equipements: 'HDV Équipements', ressources: 'HDV Ressources', con
 const TAILLES = [1000, 100, 10, 1];
 const dateCourte = t => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
+// Photo d'une ligne d'achat / d'une ressource à crafter, telle que la liste la garde
+const photoAchat = (a, S, ev) => ({
+  id: a.id, nom: a.nom, type: a.type, hdv: a.hdv, iconId: a.iconId, q: a.q,
+  pour: a.pour.map(x => ({ nom: x.nom, q: x.q, iconId: x.iconId ?? ev.lignes.find(l => l.nom === x.nom)?.iconId })),
+  plan: a.plan && {
+    lots: a.plan.lots, surplus: a.plan.surplus, cout: a.plan.cout, nbLots: a.plan.nbLots,
+    prixUnitaire: a.plan.prixUnitaire, risque: a.plan.risque, penurie: a.plan.penurie, enJeu: a.plan.enJeu,
+    coutOptimiste: a.plan.coutOptimiste, coutStandard: a.plan.coutStandard, coutPessimiste: a.plan.coutPessimiste,
+    prixLot: Object.fromEntries(TAILLES.filter(t => a.plan.lots[t]).map(t => [t, S.base.ressources[a.id]?.lots?.valeurs?.[t] ?? null])),
+  },
+});
+const photoSousCraft = s => ({ id: s.id, nom: s.nom, iconId: s.iconId, metier: s.metier, q: s.q, cout: s.cout, achat: s.achat, composants: s.composants, pour: s.pour });
+
 // Photo de la liste d'achat au moment de la génération
 export function genererListeAchat(ctx) {
   const { S } = ctx;
@@ -24,18 +37,9 @@ export function genererListeAchat(ctx) {
     date: Date.now(),
     signature: signaturePlan(plan),
     crafts: ev.lignes.map(l => ({ id: l.id, nom: l.nom, iconId: l.iconId, n: l.n, craftN: l.craftN, fmU: l.fmSource ? Math.round(l.fmN / l.n) : null, prixVente: l.prixVente })),
-    achats: ev.achats.map(a => ({
-      id: a.id, nom: a.nom, type: a.type, hdv: a.hdv, iconId: a.iconId, q: a.q,
-      pour: a.pour.map(x => ({ nom: x.nom, q: x.q, iconId: x.iconId ?? ev.lignes.find(l => l.nom === x.nom)?.iconId })),
-      plan: a.plan && {
-        lots: a.plan.lots, surplus: a.plan.surplus, cout: a.plan.cout, nbLots: a.plan.nbLots,
-        prixUnitaire: a.plan.prixUnitaire, risque: a.plan.risque, penurie: a.plan.penurie, enJeu: a.plan.enJeu,
-        coutOptimiste: a.plan.coutOptimiste, coutStandard: a.plan.coutStandard, coutPessimiste: a.plan.coutPessimiste,
-        prixLot: Object.fromEntries(TAILLES.filter(t => a.plan.lots[t]).map(t => [t, S.base.ressources[a.id]?.lots?.valeurs?.[t] ?? null])),
-      },
-    })),
+    achats: ev.achats.map(a => photoAchat(a, S, ev)),
     // ressources moins chères à crafter (alliages…) : leurs composants sont dans les achats
-    sousCrafts: (ev.sousCrafts ?? []).map(s => ({ id: s.id, nom: s.nom, iconId: s.iconId, metier: s.metier, q: s.q, cout: s.cout, achat: s.achat, composants: s.composants, pour: s.pour })),
+    sousCrafts: (ev.sousCrafts ?? []).map(photoSousCraft),
   };
   S.etat.achetes = {};
   ctx.sauverEtat();
@@ -178,7 +182,8 @@ export function renderAchats(ctx) {
     ${perime ? '<p class="small warn alerte-bloc">Le plan de craft a changé depuis cette liste. Régénère-la pour la mettre à jour.</p>' : ''}
     ${!L.terminee && ageH >= 1 ? `<p class="small warn alerte-bloc">Liste générée il y a ${ageH < 2 ? 'plus d\'une heure' : `${Math.floor(ageH)} heures`} : les prix ont pu bouger. Refais une capture des lignes à risque avant de les acheter.</p>` : ''}
     ${stops.map(l => `<div class="small stop-bloc${ignore(l) ? ' ignore' : ''}"><p><b>STOP · ${esc(l.nom)}</b> n'est plus rentable avec les derniers relevés (rendement ${ctx.pct(l.rendementN)}, marge ${fmtK(l.margeN)}). ${ignore(l) ? 'Alerte ignorée : ses ressources restent à acheter.' : 'N\'achète plus ses ressources : celles qui ne servent qu\'à lui sont suspendues.'}</p>
-      <button class="secondary small" data-stop="${l.id}">${ignore(l) ? 'Réactiver' : 'Ignorer'}</button></div>`).join('')}
+      <div class="stop-act"><button class="secondary small" data-retirer="${l.id}" title="Retire l'équipement du plan de craft et ses ressources de la liste (celles déjà achetées restent)">Retirer du plan</button>
+      <button class="secondary small" data-stop="${l.id}">${ignore(l) ? 'Réactiver' : 'Ignorer'}</button></div></div>`).join('')}
     <div class="kpis kpis4">
       <div class="kpi"><div class="v">${fmtK(total)}</div><div class="l">à dépenser</div></div>
       <div class="kpi"><div class="v">${fmtK(reste)}</div><div class="l">reste à acheter</div></div>
@@ -198,6 +203,21 @@ export function renderAchats(ctx) {
     const id = el.dataset.ouvrir.startsWith('c') ? el.dataset.ouvrir : +el.dataset.ouvrir;
     if (ouverts.has(id)) ouverts.delete(id); else ouverts.add(id);
     ctx.renderTout();
+  });
+  // Retirer un équipement en STOP : plan de craft, crafts de la liste, ressources qui ne servaient qu'à lui.
+  // Les ressources partagées sont recalculées pour les crafts restants ; une ligne déjà achetée est gardée.
+  $$('#achats [data-retirer]').forEach(b => b.onclick = () => {
+    const id = Number(b.dataset.retirer), nom = L.crafts.find(c => c.id === id)?.nom;
+    const plan = { ...(S.etat.craftPlan ?? {}) }; delete plan[id]; S.etat.craftPlan = plan;
+    const { ev: ev2 } = etatCraft(ctx);
+    const neufs = new Map(ev2.achats.map(a => [a.id, a])), neufsC = new Map((ev2.sousCrafts ?? []).map(x => [x.id, x]));
+    const concerne = x => (x.pour ?? []).some(y => (y.nom ?? y) === nom);
+    L.crafts = L.crafts.filter(c => c.id !== id);
+    L.achats = L.achats.flatMap(a => !concerne(a) || coches[a.id] ? [a] : neufs.has(a.id) ? [photoAchat(neufs.get(a.id), S, ev2)] : []);
+    L.sousCrafts = (L.sousCrafts ?? []).flatMap(x => !concerne(x) || coches[`c${x.id}`] ? [x] : neufsC.has(x.id) ? [photoSousCraft(neufsC.get(x.id))] : []);
+    L.signature = signaturePlan(plan);
+    L.stopsIgnores = (L.stopsIgnores ?? []).filter(x => x !== id);
+    ctx.sauverEtat(); ctx.renderTout();
   });
   $$('#achats [data-stop]').forEach(b => b.onclick = () => {
     const id = Number(b.dataset.stop), ig = new Set(L.stopsIgnores ?? []);
