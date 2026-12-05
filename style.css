@@ -570,4 +570,5 @@ i.ca { background: #4a5468; } i.mg { background: var(--ok, #4caf50); } i.mg.neg,
 .stop-bloc button { flex: none; }
 .stop-bloc.ignore { border-color: var(--line); background: rgba(255, 255, 255, 0.03); color: var(--muted); }
 .stop-bloc.ignore b { color: inherit; }
-.stop-act { display: flex; gap: 6px; flex: none; }
+.stop-act { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.stop-act button { width: 100%; }
