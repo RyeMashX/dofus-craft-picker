@@ -572,3 +572,9 @@ i.ca { background: #4a5468; } i.mg { background: var(--ok, #4caf50); } i.mg.neg,
 .stop-bloc.ignore b { color: inherit; }
 .stop-act { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .stop-act button { width: 100%; }
+.a-revendre { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; margin: 10px 0; }
+.a-revendre .row { gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.ar-l { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line); }
+.ar-l .n { font-weight: 600; }
+.ar-l > b { min-width: 40px; text-align: right; }
+.ar-l > span.muted:not(.small) { min-width: 50px; text-align: right; }

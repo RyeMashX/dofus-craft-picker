@@ -66,6 +66,14 @@ export function renderAchats(ctx) {
   }
 
   const coches = (S.etat.achetes ??= {});
+  // lignes orphelines (équipement retiré du plan avant que le retrait ne gère les achats faits) : cochées → à revendre
+  const restants = new Set(L.crafts.map(c => c.nom));
+  const orphelines = L.achats.filter(a => a.pour.length && a.pour.every(x => !restants.has(x.nom)));
+  if (orphelines.length) {
+    for (const a of orphelines) if (coches[a.id]) { (L.aRevendre ??= []).push({ id: a.id, nom: a.nom, iconId: a.iconId, q: a.q, cout: a.plan?.cout ?? 0, pour: a.pour.map(x => x.nom).join(', ') }); delete coches[a.id]; }
+    L.achats = L.achats.filter(a => !orphelines.includes(a));
+    ctx.sauverEtat();
+  }
   const achats = L.achats;
   const fait = a => !!coches[a.id];
   const total = achats.reduce((s, a) => s + (a.plan?.cout ?? 0), 0);
@@ -191,6 +199,8 @@ export function renderAchats(ctx) {
       <div class="kpi"><div class="v">${achats.reduce((s, a) => s + (a.plan?.nbLots ?? 0), 0)}</div><div class="l">lots</div></div>
     </div>
     <div class="crafts-l">${L.crafts.map(c => `<span class="craft-c" title="${esc(c.nom)}">${icone(c.iconId)}<span class="n">${esc(c.nom)}</span><b>×${c.n}</b></span>`).join('')}</div>
+    ${(L.aRevendre ?? []).length ? `<div class="a-revendre"><div class="row"><b>À revendre</b><span class="muted small">déjà achetées pour un équipement retiré du plan, hors totaux</span></div>
+      ${L.aRevendre.map((x, i) => `<div class="ar-l">${icone(x.iconId)}<span class="n">${esc(x.nom)}</span><span class="muted small">pour ${esc(x.pour)}</span><span class="spacer"></span><b>${fmt(x.q)}</b><span class="muted">${fmtK(x.cout)}</span><button class="secondary small" data-revendu="${i}" title="Revendue (ou gardée) : retirer de la liste">✓</button></div>`).join('')}</div>` : ''}
     ${blocRisque}
     ${corps}
     ${blocCraft}
@@ -213,12 +223,31 @@ export function renderAchats(ctx) {
     const neufs = new Map(ev2.achats.map(a => [a.id, a])), neufsC = new Map((ev2.sousCrafts ?? []).map(x => [x.id, x]));
     const concerne = x => (x.pour ?? []).some(y => (y.nom ?? y) === nom);
     L.crafts = L.crafts.filter(c => c.id !== id);
-    L.achats = L.achats.flatMap(a => !concerne(a) || coches[a.id] ? [a] : neufs.has(a.id) ? [photoAchat(neufs.get(a.id), S, ev2)] : []);
-    L.sousCrafts = (L.sousCrafts ?? []).flatMap(x => !concerne(x) || coches[`c${x.id}`] ? [x] : neufsC.has(x.id) ? [photoSousCraft(neufsC.get(x.id))] : []);
+    // ressources déjà achetées qui ne servent plus (ou plus en totalité) : à revendre, hors KPIs
+    const revendre = L.aRevendre ??= [];
+    const aRevendre = (x, q) => { if (q > 0) revendre.push({ id: x.id, nom: x.nom, iconId: x.iconId, q, cout: (x.plan?.cout ?? x.cout ?? 0) * q / x.q, pour: nom }); };
+    L.achats = L.achats.flatMap(a => {
+      if (!concerne(a)) return [a];
+      const n = neufs.get(a.id);
+      if (!coches[a.id]) return n ? [photoAchat(n, S, ev2)] : [];
+      // déjà achetée : on garde ce qui sert encore (ligne cochée, quantité réduite), le surplus est à revendre
+      aRevendre(a, a.q - (n?.q ?? 0));
+      if (!n) { delete coches[a.id]; return []; }
+      return [{ ...photoAchat(n, S, ev2), plan: a.plan && { ...a.plan, cout: a.plan.cout * n.q / a.q } }];
+    });
+    L.sousCrafts = (L.sousCrafts ?? []).flatMap(x => {
+      if (!concerne(x)) return [x];
+      const n = neufsC.get(x.id);
+      if (!coches[`c${x.id}`]) return n ? [photoSousCraft(n)] : [];
+      aRevendre({ ...x, nom: `${x.nom} (crafté)` }, x.q - (n?.q ?? 0));
+      if (!n) { delete coches[`c${x.id}`]; return []; }
+      return [{ ...photoSousCraft(n), cout: x.cout * n.q / x.q }];
+    });
     L.signature = signaturePlan(plan);
     L.stopsIgnores = (L.stopsIgnores ?? []).filter(x => x !== id);
     ctx.sauverEtat(); ctx.renderTout();
   });
+  $$('#achats [data-revendu]').forEach(b => b.onclick = () => { L.aRevendre.splice(Number(b.dataset.revendu), 1); ctx.sauverEtat(); ctx.renderTout(); });
   $$('#achats [data-stop]').forEach(b => b.onclick = () => {
     const id = Number(b.dataset.stop), ig = new Set(L.stopsIgnores ?? []);
     ig.has(id) ? ig.delete(id) : ig.add(id);
