@@ -8,7 +8,9 @@ import { estIndispo } from './base.js';
 import { pastille } from './vue-donnees.js';
 import { venduALUnite } from './catalogue.js';
 import { logoCategorie } from './icones-cat.js';
-import { repartirDepense, itemsStop } from './craft-plan.js';
+import { repartirDepense, itemsStop, offresToutes } from './craft-plan.js';
+import { planAchat } from './lots.js';
+import { hdvDe, ORDRE_HDV, compareCategorie, compareDofus } from './fraicheur.js';
 import { ajouterVente } from './ventes.js';
 import { icone } from './vue-plan.js';
 
@@ -80,6 +82,40 @@ export function renderAchats(ctx) {
       return !aTort;
     });
     L.repareSousCrafts = true; ctx.sauverEtat();
+  }
+  // Cohérence : chaque composant d'une ressource à crafter doit avoir sa ligne d'achat (sauf s'il se crafte lui-même).
+  // Une ligne manquante est recréée depuis la recette mémorisée, au prix actuel ; une ligne existante non cochée
+  // à laquelle il manque cette part est complétée.
+  {
+    const nomsSC = new Set((L.sousCrafts ?? []).map(x => x.id));
+    const typesEq = new Set(S.catalogue.items.map(i => i.type));
+    const offres = offresToutes(S.base), p0 = ctx.params();
+    let ajoute = false;
+    // « À revendre » pour une ressource à crafter encore au plan : erreur d'une version précédente, on la remet cochée
+    const nomsSCn = new Set((L.sousCrafts ?? []).map(x => x.nom));
+    L.aRevendre = (L.aRevendre ?? []).filter(r => {
+      const aTort = String(r.pour).split(', ').some(n => nomsSCn.has(n));
+      if (aTort) { coches[r.id] = true; ajoute = true; }
+      return !aTort;
+    });
+    for (const x of L.sousCrafts ?? []) for (const c of x.composants ?? []) {
+      if (nomsSC.has(c.id)) continue;
+      const a = L.achats.find(y => y.id === c.id);
+      if (a && a.pour.some(y => y.nom === x.nom)) continue;
+      if (a && coches[a.id]) continue;
+      const res = S.catalogue.ressources[c.id] ?? { nom: c.nom };
+      const pour = [...(a?.pour ?? []), { nom: x.nom, q: c.q, iconId: x.iconId }];
+      const q = (a?.q ?? 0) + c.q;
+      const neuf = { id: c.id, nom: res.nom, type: res.type ?? '?', iconId: res.iconId, hdv: hdvDe(res.type, typesEq), q, pour,
+        plan: offres[c.id] ? planAchat(q, offres[c.id], p0) : null };
+      const ligne = photoAchat(neuf, S, ev);
+      if (a) L.achats[L.achats.indexOf(a)] = ligne; else L.achats.push(ligne);
+      ajoute = true;
+    }
+    if (ajoute) {
+      L.achats.sort((u, v) => ORDRE_HDV.indexOf(u.hdv) - ORDRE_HDV.indexOf(v.hdv) || compareCategorie(u.type, v.type) || compareDofus(u.nom, v.nom));
+      ctx.sauverEtat();
+    }
   }
   // Lignes orphelines : plus aucun équipement du plan (ni ressource à crafter encore utile) ne s'en sert.
   // Cochées → à revendre ; sinon retirées. Les ressources à crafter orphelines tombent d'abord, puis leurs composants.
