@@ -177,11 +177,11 @@ function resume(L) {
     : `<p class="small">Aucun exemplaire en vente à l'HDV : prix de vente visé = prix moyen.</p>`;
   if (r.objet.genre === 'ressource') {
     // positions fixes x1 · x10 · x100 · x1000 ; un lot sans offre laisse sa case vide
-    const lot = t => r.annonces.find(a => a.lot === t)?.prix ?? null;
-    return cases([1, 10, 100, 1000].map(t => [`x${t}`, lot(t)]), 4);
+    const an = t => r.annonces.find(a => a.lot === t && a.prix != null);
+    return cases([1, 10, 100, 1000].map(t => [`x${t}`, an(t)?.prix ?? null, douteux(an(t)), detailLu(an(t))]), 4);
   }
   const tries = [...r.annonces].filter(a => a.prix).sort((a, b) => a.prix - b.prix).slice(0, NB_PRIX);
-  return cases(Array.from({ length: NB_PRIX }, (_, i) => [`${i + 1}.`, tries[i]?.prix ?? null, tries[i] && !tries[i].sur]), NB_PRIX);
+  return cases(Array.from({ length: NB_PRIX }, (_, i) => [`${i + 1}.`, tries[i]?.prix ?? null, douteux(tries[i]), detailLu(tries[i])]), NB_PRIX);
 }
 
 // Valeur en grand, groupes de 3 chiffres bien séparés
@@ -194,17 +194,22 @@ function compact(n) {
 }
 const nombreHtml = n => `<span class="nb">${milliers(n).split('\u00a0').map(g => `<span>${g}</span>`).join('')}</span>`;
 
+// Prix à vérifier : les 3 lectures de l'OCR ne donnent pas la même valeur (ou le vote n'a pas tranché).
+// Le survol montre les valeurs lues. Les saisies manuelles (sans « lectures ») ne sont jamais douteuses.
+const douteux = a => !!a && (a.sur === false || a.unanime === false);
+const detailLu = a => a?.lectures ? `lu : ${a.lectures.map(x => x == null ? 'illisible' : milliers(x)).join(' · ')}` : '';
+
 // Grille de cases : cartouche (libellé) au-dessus, valeur compacte alignée à droite. Case vide si pas de valeur.
 function cases(liste, colonnes, sansVides = false) {
-  return `<div class="cases c${colonnes}">${liste.map(([lib, v, douteux]) => v == null
+  return `<div class="cases c${colonnes}">${liste.map(([lib, v, dout, lu]) => v == null
     ? (sansVides ? '<div></div>' : '<div class="case vide"></div>')
-    : `<div class="case${douteux ? ' douteux' : ''}" title="${milliers(v)}${douteux ? ' · à vérifier' : ''}"><span class="lib">${lib}</span><span class="val">${compact(v)}</span></div>`).join('')}</div>`;
+    : `<div class="case${dout ? ' douteux' : ''}" title="${milliers(v)}${dout ? ` · à vérifier${lu ? ` (${lu})` : ''}` : ''}"><span class="lib">${lib}</span><span class="val">${compact(v)}</span></div>`).join('')}</div>`;
 }
 
 // Mode modifier : une ligne par valeur, cartouche à gauche, champ large à droite avec tous les chiffres
 // lignes = [[libellé, attributs, valeur, douteux]]
-const lignesEdition = lignes => `<div class="edl">${lignes.map(([lib, attr, v, douteux]) =>
-  `<label class="edl-l${douteux ? ' douteux' : ''}"><span class="lib">${lib}</span><input class="milliers" inputmode="numeric" ${attr} value="${fmtSaisie(v)}"${douteux ? ' title="à vérifier"' : ''}></label>`).join('')}</div>`;
+const lignesEdition = lignes => `<div class="edl">${lignes.map(([lib, attr, v, dout, lu]) =>
+  `<label class="edl-l${dout ? ' douteux' : ''}"><span class="lib">${lib}</span><input class="milliers" inputmode="numeric" ${attr} value="${fmtSaisie(v)}"${dout ? ` title="à vérifier${lu ? ` (${lu})` : ''}"` : ''}></label>`).join('')}</div>`;
 
 function formulaire(L) {
   const r = L.identifie;
@@ -216,12 +221,12 @@ function formulaire(L) {
   }
   if (L.type === 'courbe') return lignesEdition([['Vendus 30 j', 'data-champ="vendus"', r.vendus]]);
   if (r.objet.genre === 'ressource') {
-    const lot = t => r.annonces.find(a => a.lot === t)?.prix ?? null;
-    return lignesEdition([1, 10, 100, 1000].map(t => [`x${t}`, `data-champ="x${t}"`, lot(t)]))
+    const an = t => r.annonces.find(a => a.lot === t && a.prix != null);
+    return lignesEdition([1, 10, 100, 1000].map(t => [`x${t}`, `data-champ="x${t}"`, an(t)?.prix ?? null, douteux(an(t)), detailLu(an(t))]))
       + `<div class="row"><button id="lect-indispo" class="secondary small" title="Aucun lot de cette ressource en vente : marquée introuvable (rouge), ses crafts ne sont plus proposés">Aucun lot disponible</button></div>`;
   }
   const tries = [...r.annonces].filter(a => a.prix).sort((a, b) => a.prix - b.prix);
-  return lignesEdition(Array.from({ length: NB_PRIX }, (_, i) => [`${i + 1}.`, `data-i="${i}" data-champ="prix"`, tries[i]?.prix ?? null, tries[i] && !tries[i].sur]))
+  return lignesEdition(Array.from({ length: NB_PRIX }, (_, i) => [`${i + 1}.`, `data-i="${i}" data-champ="prix"`, tries[i]?.prix ?? null, douteux(tries[i]), detailLu(tries[i])]))
     + `<div class="row"><button id="lect-indispo" class="secondary small" title="Aucun exemplaire en vente : le prix de vente visé sera le prix moyen">Aucun équipement en vente</button></div>`;
 }
 

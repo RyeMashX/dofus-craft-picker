@@ -565,3 +565,8 @@ i.ca { background: #4a5468; } i.mg { background: var(--ok, #4caf50); } i.mg.neg,
 .gt-axe-in { position: absolute; inset: 0 0 14px 0; }
 .gt-axe-in span { position: absolute; right: 0; transform: translateY(-50%); }
 .gt-barres.a-neg { background: none; }
+.stop-bloc { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.stop-bloc p { margin: 0; flex: 1; }
+.stop-bloc button { flex: none; }
+.stop-bloc.ignore { border-color: var(--line); background: rgba(255, 255, 255, 0.03); color: var(--muted); }
+.stop-bloc.ignore b { color: inherit; }

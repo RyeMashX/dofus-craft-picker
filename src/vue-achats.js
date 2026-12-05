@@ -73,7 +73,9 @@ export function renderAchats(ctx) {
   // Ses ressources qui ne servent qu'à lui sont suspendues.
   const p = ctx.params();
   const stops = L.terminee ? [] : itemsStop(ev, p).filter(l => L.crafts.some(c => c.id === l.id));
-  const nomsStop = new Set(stops.map(l => l.nom));
+  // un STOP ignoré reste affiché (grisé) mais ne suspend plus les ressources
+  const ignore = l => (L.stopsIgnores ?? []).includes(l.id);
+  const nomsStop = new Set(stops.filter(l => !ignore(l)).map(l => l.nom));
   const suspendue = a => !fait(a) && a.pour.length > 0 && a.pour.every(x => nomsStop.has(x.nom));
   // prix relevé après la liste : nouveau coût de la ligne
   const reprix = a => {
@@ -175,7 +177,8 @@ export function renderAchats(ctx) {
       <button id="ac-gen" class="regen${perime ? ' on' : ''}" title="Recalculer la liste à partir du plan de craft actuel"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12 1.8v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Régénérer</span></button></div>
     ${perime ? '<p class="small warn alerte-bloc">Le plan de craft a changé depuis cette liste. Régénère-la pour la mettre à jour.</p>' : ''}
     ${!L.terminee && ageH >= 1 ? `<p class="small warn alerte-bloc">Liste générée il y a ${ageH < 2 ? 'plus d\'une heure' : `${Math.floor(ageH)} heures`} : les prix ont pu bouger. Refais une capture des lignes à risque avant de les acheter.</p>` : ''}
-    ${stops.map(l => `<p class="small stop-bloc"><b>STOP · ${esc(l.nom)}</b> n'est plus rentable avec les derniers relevés (rendement ${ctx.pct(l.rendementN)}, marge ${fmtK(l.margeN)}). N'achète plus ses ressources : celles qui ne servent qu'à lui sont suspendues.</p>`).join('')}
+    ${stops.map(l => `<div class="small stop-bloc${ignore(l) ? ' ignore' : ''}"><p><b>STOP · ${esc(l.nom)}</b> n'est plus rentable avec les derniers relevés (rendement ${ctx.pct(l.rendementN)}, marge ${fmtK(l.margeN)}). ${ignore(l) ? 'Alerte ignorée : ses ressources restent à acheter.' : 'N\'achète plus ses ressources : celles qui ne servent qu\'à lui sont suspendues.'}</p>
+      <button class="secondary small" data-stop="${l.id}">${ignore(l) ? 'Réactiver' : 'Ignorer'}</button></div>`).join('')}
     <div class="kpis kpis4">
       <div class="kpi"><div class="v">${fmtK(total)}</div><div class="l">à dépenser</div></div>
       <div class="kpi"><div class="v">${fmtK(reste)}</div><div class="l">reste à acheter</div></div>
@@ -195,6 +198,11 @@ export function renderAchats(ctx) {
     const id = el.dataset.ouvrir.startsWith('c') ? el.dataset.ouvrir : +el.dataset.ouvrir;
     if (ouverts.has(id)) ouverts.delete(id); else ouverts.add(id);
     ctx.renderTout();
+  });
+  $$('#achats [data-stop]').forEach(b => b.onclick = () => {
+    const id = Number(b.dataset.stop), ig = new Set(L.stopsIgnores ?? []);
+    ig.has(id) ? ig.delete(id) : ig.add(id);
+    L.stopsIgnores = [...ig]; ctx.sauverEtat(); ctx.renderTout();
   });
   $('#ac-raz').onclick = () => { S.etat.achetes = {}; ctx.sauverEtat(); ctx.renderTout(); };
   $('#ac-gen').onclick = generer;

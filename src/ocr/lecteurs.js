@@ -290,9 +290,13 @@ export async function lireLots(pre, reconnaitre, avecPositions = false) {
     const prix = lus.map(x => { const n = nombre(x.prix); return n && (n.valide || /^\d{4}( \d{3})+$/.test(x.prix)) ? n.valeur : null; });
     const v = vote(prix), lots = vote(lus.map(x => x.lot));
     const lot = lots[0]?.[0] ?? null, lotN = lots[0]?.[1] ?? 0; // lotN : nombre de lectures qui ont vu ce lot
-    if (!v.length) return { lot, lotN, prix: nombre(r.prix)?.valeur ?? null, sur: false, conflit: null };
-    if (v[0][1] >= 2 && (v.length === 1 || v[0][1] > v[1][1])) return { lot, lotN, prix: v[0][0], sur: true, conflit: null };
-    return { lot, lotN, prix: v[0][0], sur: false, conflit: v.map(x => x[0]) };
+    // lectures : le prix lu par chacune des 3 passes (null = ligne non vue ou illisible) ; unanime = 3 fois la même valeur
+    const lectures = passes.map((ps, k) => { const x = proche(ps, centre(r.bbox), pas / 3); return x ? prix[lus.indexOf(x)] ?? null : null; });
+    const unanime = lectures.every(x => x != null && x === lectures[0]);
+    const commun = { lot, lotN, lectures, unanime };
+    if (!v.length) return { ...commun, prix: nombre(r.prix)?.valeur ?? null, sur: false, conflit: null };
+    if (v[0][1] >= 2 && (v.length === 1 || v[0][1] > v[1][1])) return { ...commun, prix: v[0][0], sur: true, conflit: null };
+    return { ...commun, prix: v[0][0], sur: false, conflit: v.map(x => x[0]) };
   });
   if (avecPositions) return { annonces, bbox: rangs.map(r => r.bbox) };
   return departager(annonces);
