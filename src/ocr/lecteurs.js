@@ -184,6 +184,23 @@ async function lireColonnes(pre, lignes, rangs, motLot, reconnaitre) {
 // « Cet objet n'est pas en vente actuellement » : aucun exemplaire (ou aucun lot) à l'HDV
 export const RE_PAS_EN_VENTE = /pas\s+en\s+vente|en\s+vente\s+actuel/i;
 
+// Cherche ce message dans des images prétraitées. La page entière (avec le décor sous le panneau) embrouille
+// parfois Tesseract sur ce texte en italique peu contrasté : on relit alors chaque ligne de texte seule.
+export async function chercherPasEnVente(images, reconnaitre) {
+  for (const pre of images) {
+    const lignes = rangees(await reconnaitre(pre, {}));
+    if (lignes.some(l => RE_PAS_EN_VENTE.test(l.texte))) return true;
+    for (const l of lignes.filter(x => /[A-Za-zÀ-ÿ]{2}.*[A-Za-zÀ-ÿ]{2}/.test(x.texte) && !/\d{3}/.test(x.texte)).slice(0, 6)) {
+      const b = l.bbox, h = b.y1 - b.y0;
+      const x0 = Math.max(0, b.x0 - h), y0 = Math.max(0, b.y0 - h / 2);
+      const sous = recadrer(pre, { x: x0, y: y0, w: Math.min(pre.width, b.x1 + h) - x0, h: Math.min(pre.height, b.y1 + h / 2) - y0 });
+      const t = rangees(await reconnaitre(marge(sous, 12), {})).map(x => x.texte).join(' ');
+      if (RE_PAS_EN_VENTE.test(t)) return true;
+    }
+  }
+  return false;
+}
+
 export async function lireDetail(pre, reconnaitre) {
   const lignes = rangees(await reconnaitre(pre, {}));
   const { titre, niveau } = titreEtNiveau(lignes);
@@ -219,6 +236,10 @@ export async function lireDetail(pre, reconnaitre) {
   });
 
   let annonces = [];
+  // ni en-tête « Lot » ni bouton ACHETER : sans doute « Cet objet n'est pas en vente actuellement » mal lu en page entière
+  if (!motLot && !rangs.some(r => r.xAcheter != null) && await chercherPasEnVente([pre], reconnaitre)) {
+    return { titre, niveau, prixMoyen: pm ? nombre(pm[1]).valeur : null, annonces: [], pasEnVente: true };
+  }
   // d'abord : relecture des seules colonnes Lot et Prix, si on retrouve exactement les mêmes rangées
   const auto = motLot && rangs.length ? await lireColonnes(pre, lignes, rangs, motLot, reconnaitre) : null;
   if (auto && auto.filter(a => !a.vide).length === rangs.length) annonces = auto;
@@ -448,9 +469,9 @@ export async function lireEcran(type, img, zone, reconnaitre, opts = {}) {
     const pre = pretraiter(img, zone.valeur, opts);
     const { annonces, bbox } = await lireLots(marge(pre, 16), reconnaitre, true);
     // aucune rangée avec un lot lisible : peut-être « Cet objet n'est pas en vente actuellement » (lecture en texte)
-    if (!annonces.some(a => a.lot != null && (a.lotN ?? 0) >= 2)) {
-      const texte = rangees(await reconnaitre(marge(pre, 16), {})).map(l => l.texte).join(' ');
-      if (RE_PAS_EN_VENTE.test(texte)) return { ...nom, prixMoyen: null, annonces: [], pasEnVente: true };
+    if (!annonces.some(a => a.lot != null && (a.lotN ?? 0) >= 2)
+      && await chercherPasEnVente([marge(pre, 16), marge(pretraiter(img, zone.valeur, { ...opts, seuil: 80 }), 16)], reconnaitre)) {
+      return { ...nom, prixMoyen: null, annonces: [], pasEnVente: true };
     }
     return { ...nom, prixMoyen: null, annonces: departager(garderRangees(annonces, bbox)) };
   }

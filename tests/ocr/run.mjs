@@ -198,6 +198,18 @@ for (const [f, echelle] of [['ventes.png', 2], ['ventes-demi.png', 4]]) {
   verifier('Légende d\'Helséphine : pas en vente (deux zones)', [z.objet?.nom, z.pasEnVente ?? false, z.annonces.length], ["Légende d'Helséphine", true, 0]);
 }
 
+// 2 undecies. Pas en vente, texte en italique peu contrasté sous un panneau d'équipement (Ailes d'Elil)
+{
+  for (const [f, echelle] of [['zone-pas-en-vente-ailes.png', 2], ['zone-pas-en-vente-ailes-505.png', 2]]) {
+    const img = lire(f);
+    const r = identifier('detail', await lireEcran('detail', img, plein(img), reconnaitre, { echelle }), catalogue);
+    verifier(`Ailes d'Elil : pas en vente (${img.width} px)`, [r.objet?.nom, r.pasEnVente ?? false, r.annonces.length], ["Ailes d'Elil", true, 0]);
+    // deux zones, la zone valeur couvre aussi le décor sous le panneau (cas réel)
+    const z = identifier('detail', await lireEcran('detail', img, { nom: { x: 0, y: 0, w: img.width * 0.6, h: img.height * 0.08 }, valeur: { x: 0, y: img.height * 0.4, w: img.width, h: img.height * 0.6 } }, reconnaitre, { echelle }), catalogue);
+    verifier(`Ailes d'Elil : pas en vente, deux zones (${img.width} px)`, [z.objet?.nom, z.pasEnVente ?? false, z.annonces.length], ["Ailes d'Elil", true, 0]);
+  }
+}
+
 // 4. Liste HDV ressources
 {
   const img = lire('liste-ressources.png');
