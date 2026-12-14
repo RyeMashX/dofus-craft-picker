@@ -35,7 +35,7 @@ Pour le volume, la courbe doit être sur l'onglet **30 jours** (détecté à sa 
 |---|---|
 | Liste HDV (équipements ou ressources) | prix moyen de chaque ligne |
 | Détail d'un équipement | prix des annonces (les 3 plus bas) |
-| Détail d'une ressource | prix des lots x1 / x10 / x100 / x1000 |
+| Détail d'une ressource | prix des lots x1 / x10 / x100 / x1000 (« Cet objet n'est pas en vente actuellement » est reconnu : ressource marquée introuvable, équipement sans annonce) |
 | Cours du marché, onglet 30 jours | nombre d'articles vendus |
 
 ## Fraîcheur des données

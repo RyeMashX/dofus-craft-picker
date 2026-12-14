@@ -181,10 +181,14 @@ async function lireColonnes(pre, lignes, rangs, motLot, reconnaitre) {
   return lireLots(marge(recadrer(pre, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }), Math.round(hLot)), reconnaitre);
 }
 
+// « Cet objet n'est pas en vente actuellement » : aucun exemplaire (ou aucun lot) à l'HDV
+export const RE_PAS_EN_VENTE = /pas\s+en\s+vente|en\s+vente\s+actuel/i;
+
 export async function lireDetail(pre, reconnaitre) {
   const lignes = rangees(await reconnaitre(pre, {}));
   const { titre, niveau } = titreEtNiveau(lignes);
   const pm = lignes.map(l => l.texte.match(/prix\s*moyen\s*:?\s*(\d[\d  ]*)/i)).find(Boolean);
+  if (lignes.some(l => RE_PAS_EN_VENTE.test(l.texte))) return { titre, niveau, prixMoyen: pm ? nombre(pm[1]).valeur : null, annonces: [], pasEnVente: true };
 
   // L'icône de l'objet, à gauche de chaque rangée, peut être lue comme des chiffres (« 3 », « 143 ») :
   // on ignore tout ce qui commence avant l'en-tête de colonne « Lot ».
@@ -443,6 +447,11 @@ export async function lireEcran(type, img, zone, reconnaitre, opts = {}) {
     }
     const pre = pretraiter(img, zone.valeur, opts);
     const { annonces, bbox } = await lireLots(marge(pre, 16), reconnaitre, true);
+    // aucune rangée avec un lot lisible : peut-être « Cet objet n'est pas en vente actuellement » (lecture en texte)
+    if (!annonces.some(a => a.lot != null && (a.lotN ?? 0) >= 2)) {
+      const texte = rangees(await reconnaitre(marge(pre, 16), {})).map(l => l.texte).join(' ');
+      if (RE_PAS_EN_VENTE.test(texte)) return { ...nom, prixMoyen: null, annonces: [], pasEnVente: true };
+    }
     return { ...nom, prixMoyen: null, annonces: departager(garderRangees(annonces, bbox)) };
   }
   if (type === 'courbe') {

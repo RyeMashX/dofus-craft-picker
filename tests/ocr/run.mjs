@@ -189,6 +189,15 @@ for (const [f, echelle] of [['ventes.png', 2], ['ventes-demi.png', 4]]) {
     ['Feuille de Blop Royal', true, '1:1585', '10:10983', '100:149999']);
 }
 
+// 2 decies. « Cet objet n'est pas en vente actuellement » : aucune annonce, pas de chiffres inventés
+{
+  const img = lire('detail-pas-en-vente.png');
+  const r = identifier('detail', await lireEcran('detail', img, plein(img), reconnaitre, { echelle: 1 }), catalogue);
+  verifier('Légende d\'Helséphine : pas en vente (panneau entier)', [r.objet?.nom, r.pasEnVente ?? false, r.annonces.length, r.prixMoyen], ["Légende d'Helséphine", true, 0, 15181124]);
+  const z = identifier('detail', await lireEcran('detail', img, { nom: { x: 125, y: 75, w: 350, h: 30 }, valeur: { x: 30, y: 245, w: 560, h: 85 } }, reconnaitre, { echelle: 1 }), catalogue);
+  verifier('Légende d\'Helséphine : pas en vente (deux zones)', [z.objet?.nom, z.pasEnVente ?? false, z.annonces.length], ["Légende d'Helséphine", true, 0]);
+}
+
 // 4. Liste HDV ressources
 {
   const img = lire('liste-ressources.png');

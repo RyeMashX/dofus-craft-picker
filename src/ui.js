@@ -172,7 +172,7 @@ function resume(L) {
   }
   if (!r.objet) return `<p class="small">Titre lu : « ${esc(r.titre ?? '?')} ».</p>`;
   if (L.type === 'courbe') return cases([['Vendus 30 j', r.vendus], ['', null], ['', null]], 3, true);
-  if (L.indispo) return r.objet.genre === 'ressource'
+  if (L.indispo || r.pasEnVente) return r.objet.genre === 'ressource'
     ? `<p class="small warn">Aucun lot en vente à l'HDV : ressource marquée introuvable (rouge). Les crafts qui en ont besoin ne sont pas proposés jusqu'au prochain relevé de lots.</p>`
     : `<p class="small">Aucun exemplaire en vente à l'HDV : prix de vente visé = prix moyen.</p>`;
   if (r.objet.genre === 'ressource') {

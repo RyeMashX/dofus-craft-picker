@@ -2,7 +2,7 @@
 
 import { trouver } from './correspondance.js';
 import { venduALUnite } from '../catalogue.js';
-import { majVolume, majPrixItem, majPrixMoyenItem, majRessource, majPrixMoyenRessource } from '../base.js';
+import { majVolume, majPrixItem, majPrixMoyenItem, majRessource, majPrixMoyenRessource, majIndispo, majAucuneAnnonce } from '../base.js';
 
 function candidats(catalogue) {
   return [
@@ -138,7 +138,11 @@ export function appliquer(base, type, identifie, date = Date.now()) {
     else if (o.genre === 'item') { majVolume(base, o.id, identifie.vendus, date); enregistres.push(`${o.nom} : ${identifie.vendus} vendus / 30 j`); }
   }
 
-  if (type === 'detail') {
+  if (type === 'detail' && identifie.pasEnVente) {
+    // « Cet objet n'est pas en vente actuellement » : ressource introuvable, équipement sans annonce
+    if (o.genre === 'item') { majAucuneAnnonce(base, o.id, date); enregistres.push(`${o.nom} : aucun exemplaire en vente`); }
+    else { majIndispo(base, o.id, date); enregistres.push(`${o.nom} : aucun lot en vente`); }
+  } else if (type === 'detail') {
     if (o.genre === 'item') {
       // les équipements se vendent à l'unité : lot illisible = lot de 1
       const prix = identifie.annonces.filter(a => a.prix != null && (a.lot ?? 1) === 1).map(a => a.prix);
