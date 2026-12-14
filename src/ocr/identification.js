@@ -49,12 +49,26 @@ export function identifier(type, lecture, catalogue) {
   const objet = { ...m.candidat, confiance: m.confiance };
   // ressource : lots illisibles déduits tout de suite (l'encart de lecture les affiche)
   // ressource vendue à l'unité (équipement) : des annonces de 1, pas des lots
+  // les rangées « Aucune offre » ne servent qu'à placer les lots (ressource) : elles ne sont pas des annonces
+  const avecPrix = (lecture.annonces ?? []).filter(a => !a.vide);
+  const parPosition = type === 'detail' && !objet.unite && objet.genre === 'ressource' ? lotsParPosition(lecture.annonces) : null;
   const annonces = type !== 'detail' ? lecture.annonces
-    : objet.unite ? lecture.annonces.map(a => ({ ...a, lot: 1 }))
-    : objet.genre === 'ressource' ? deduireLots(lecture.annonces) : lecture.annonces.map(a => ({ ...a }));
+    : objet.unite ? avecPrix.map(a => ({ ...a, lot: 1 }))
+    : objet.genre === 'ressource' ? parPosition ?? deduireLots(avecPrix) : avecPrix.map(a => ({ ...a }));
   // équipement (ou équipement utilisé comme ressource) : prix croissants
   const ordre = type === 'detail' && (objet.genre === 'item' || objet.unite) ? verifierOrdre(annonces) : [];
-  return { ...lecture, annonces, objet, ...(ordre.length ? { ordre } : {}) };
+  return { ...lecture, annonces, objet, ...(ordre.length ? { ordre } : {}), ...(parPosition ? { parPosition: true } : {}) };
+}
+
+// Nouvel HDV (déc. 2026) : toujours 4 rangées, x1, x10, x100, x1000, « Aucune offre » quand un lot est vide.
+// Si on voit 4 rangées dont au moins une vide, la position donne le lot, sans dépendre de sa lecture.
+// Sinon (ancien affichage, ou rangée manquée), null : on retombe sur deduireLots.
+export function lotsParPosition(annonces) {
+  const tailles = [1, 10, 100, 1000];
+  if (annonces?.length !== 4 || !annonces.some(a => a.vide)) return null;
+  // une rangée vide n'est crue que si son lot est lu (2 lectures sur 3) et tombe à sa place
+  if (annonces.some((a, k) => a.vide && (a.lot !== tailles[k] || (a.lotN ?? 0) < 2))) return null;
+  return annonces.map((a, k) => (a.lot === tailles[k] ? { ...a } : { ...a, lot: tailles[k], deduit: true })).filter(a => !a.vide);
 }
 
 // Lots d'une ressource : l'HDV affiche une ligne par taille, dans l'ordre 1, 10, 100, 1000. Avec n lignes, les tailles
@@ -134,7 +148,7 @@ export function appliquer(base, type, identifie, date = Date.now()) {
       const prix = identifie.annonces.filter(a => a.prix != null).map(a => a.prix);
       if (prix.length) { majRessource(base, o.id, { 1: Math.min(...prix) }, date); enregistres.push(`${o.nom} : ${prix.length} annonces, min ${f(Math.min(...prix))}`); }
     } else {
-      const ok = deduireLots(identifie.annonces).filter(a => a.prix != null && a.lot != null);
+      const ok = (identifie.parPosition ? identifie.annonces : deduireLots(identifie.annonces)).filter(a => a.prix != null && a.lot != null);
       const offre = {};
       for (const a of ok) offre[a.lot] = Math.min(offre[a.lot] ?? Infinity, a.prix);
       if (Object.keys(offre).length) { majRessource(base, o.id, offre, date); enregistres.push(`${o.nom} : x1 ${f(offre[1])} / x10 ${f(offre[10])} / x100 ${f(offre[100])}${offre[1000] ? ` / x1000 ${f(offre[1000])}` : ''}`); }

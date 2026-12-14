@@ -175,7 +175,8 @@ async function lireColonnes(pre, lignes, rangs, motLot, reconnaitre) {
   const x0 = Math.max(0, motLot.bbox.x0 - hLot), x1 = (kama ?? xAch ?? pre.width) - 4;
   const pas = rangs.length > 1 ? (centre(rangs.at(-1).ligne.bbox) - centre(rangs[0].ligne.bbox)) / (rangs.length - 1) : 2 * hLot;
   const y0 = tete ? tete.bbox.y1 + 2 : Math.max(0, rangs[0].ligne.bbox.y0 - pas / 2);
-  const y1 = Math.min(pre.height, rangs.at(-1).ligne.bbox.y1 + pas * 0.4);
+  // moins de 4 rangées : on descend de quelques rangées de plus pour voir les « Aucune offre » éventuelles
+  const y1 = Math.min(pre.height, rangs.at(-1).ligne.bbox.y1 + pas * (0.4 + Math.max(0, 4 - rangs.length)));
   if (x1 - x0 < 4 * hLot || y1 <= y0) return null;
   return lireLots(marge(recadrer(pre, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }), Math.round(hLot)), reconnaitre);
 }
@@ -216,7 +217,7 @@ export async function lireDetail(pre, reconnaitre) {
   let annonces = [];
   // d'abord : relecture des seules colonnes Lot et Prix, si on retrouve exactement les mêmes rangées
   const auto = motLot && rangs.length ? await lireColonnes(pre, lignes, rangs, motLot, reconnaitre) : null;
-  if (auto && auto.length === rangs.length) annonces = auto;
+  if (auto && auto.filter(a => !a.vide).length === rangs.length) annonces = auto;
   else if (rangs.length) {
     const med = l => { const t = l.filter(v => v != null).sort((x, y) => x - y); return t.length ? t[Math.floor(t.length / 2)] : null; };
     const xLot = med(rangs.map(r => r.xLot));
@@ -272,7 +273,7 @@ export async function lireLots(pre, reconnaitre, avecPositions = false) {
       // un reste du symbole kama lu comme un chiffre en bout de prix (« 3 191 110 7 ») est retiré
       prix: prixMots.map(w => w.texte.replace(/\D/g, '')).filter(Boolean).join(' ').replace(/^(\d{1,3}(?: \d{3})+) \d{1,2}$/, '$1'),
     };
-  }).filter(r => r.prix);
+  }).filter(r => r.prix || r.lot != null);
   const passes = [];
   for (const k of [1, 1.5, 0.75]) passes.push(decouper(rangees(await reconnaitre(k === 1 ? pre : redimensionner(pre, k), { chiffres: true })), k));
   const base = passes.reduce((a, b) => (b.length > a.length ? b : a));
@@ -294,6 +295,8 @@ export async function lireLots(pre, reconnaitre, avecPositions = false) {
     const lectures = passes.map((ps, k) => { const x = proche(ps, centre(r.bbox), pas / 3); return x ? prix[lus.indexOf(x)] ?? null : null; });
     const unanime = lectures.every(x => x != null && x === lectures[0]);
     const commun = { lot, lotN, lectures, unanime };
+    // rangée sans prix mais avec un lot lisible : « Aucune offre » (le nouvel HDV affiche toujours les 4 lots)
+    if (lus.every(x => !x.prix) && lot != null) return { lot, lotN, prix: null, vide: true, sur: true, lectures: [], unanime: true };
     if (!v.length) return { ...commun, prix: nombre(r.prix)?.valeur ?? null, sur: false, conflit: null };
     if (v[0][1] >= 2 && (v.length === 1 || v[0][1] > v[1][1])) return { ...commun, prix: v[0][0], sur: true, conflit: null };
     return { ...commun, prix: v[0][0], sur: false, conflit: v.map(x => x[0]) };
@@ -317,7 +320,7 @@ export async function lireNom(pre, reconnaitre) {
 // (1, 10, 100, 1000), et on s'arrête au premier écart nettement plus grand que l'espacement des rangées.
 export function garderRangees(annonces, bbox) {
   // rangée coupée par le bord du panneau : prix illisible ou nul
-  const ok = annonces.map((a, i) => (a.prix > 0 ? i : -1)).filter(i => i >= 0);
+  const ok = annonces.map((a, i) => (a.prix > 0 || (a.vide && (a.lotN ?? 0) >= 2) ? i : -1)).filter(i => i >= 0);
   annonces = ok.map(i => annonces[i]); bbox = ok.map(i => bbox[i]);
   // un lot vu par au moins 2 des 3 lectures (un « 1 » isolé dans le décor ne compte pas)
   const avecLot = annonces.map((a, i) => (a.lot != null && (a.lotN ?? 2) >= 2 ? i : -1)).filter(i => i >= 0);

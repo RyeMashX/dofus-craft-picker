@@ -174,6 +174,21 @@ for (const [f, echelle] of [['ventes.png', 2], ['ventes-demi.png', 4]]) {
     ['Bottes du Strigide', 2999995], ['Bottes du Strigide', 2999994]]);
 }
 
+// 2 nonies. Nouvel HDV (déc. 2026) : toujours 4 lignes x1/x10/x100/x1000, « Aucune offre » quand un lot est vide.
+// La Feuille de Blop Royal n'est pas au catalogue : on lui prête une entrée pour l'identification.
+{
+  const img = lire('detail-lots-aucune-offre.png');
+  const cat2 = { ...catalogue, ressources: { ...catalogue.ressources, 1: { id: 1, nom: 'Feuille de Blop Royal', niveau: 60, type: 'Plante' } } };
+  for (const echelle of [1, 2]) {
+    const r = identifier('detail', await lireEcran('detail', img, plein(img), reconnaitre, { echelle }), cat2);
+    verifier(`Feuille de Blop Royal, x1000 « Aucune offre » (×${echelle})`, [r.objet?.nom, r.parPosition ?? false, ...r.annonces.map(a => `${a.lot}:${a.prix}`)],
+      ['Feuille de Blop Royal', true, '1:1585', '10:10983', '100:149999']);
+  }
+  const z = identifier('detail', await lireEcran('detail', img, { nom: { x: 125, y: 75, w: 300, h: 30 }, valeur: { x: 85, y: 300, w: 345, h: 230 } }, reconnaitre, { echelle: 1 }), cat2);
+  verifier('Feuille de Blop Royal : deux zones', [z.objet?.nom, z.parPosition ?? false, ...z.annonces.map(a => `${a.lot}:${a.prix}`)],
+    ['Feuille de Blop Royal', true, '1:1585', '10:10983', '100:149999']);
+}
+
 // 4. Liste HDV ressources
 {
   const img = lire('liste-ressources.png');
