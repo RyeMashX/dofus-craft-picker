@@ -210,6 +210,19 @@ for (const [f, echelle] of [['ventes.png', 2], ['ventes-demi.png', 4]]) {
   }
 }
 
+// 2 duodecies. Capture réelle pleine résolution (2880 px), Lance de Tiama pas en vente
+{
+  const img = lire('plein-pas-en-vente-tiama.png');
+  const zone = { x: 106, y: 185, w: 505, h: 411 };
+  const r = identifier('detail', await lireEcran('detail', img, zone, reconnaitre), catalogue);
+  verifier('Lance de Tiama : pas en vente (une zone)', [r.objet?.nom, r.pasEnVente ?? false, r.annonces.length], ['Lance de Tiama', true, 0]);
+  const z = identifier('detail', await lireEcran('detail', img, { nom: { x: 106, y: 185, w: 400, h: 40 }, valeur: zone }, reconnaitre), catalogue);
+  verifier('Lance de Tiama : pas en vente (deux zones)', [z.objet?.nom, z.pasEnVente ?? false, z.annonces.length], ['Lance de Tiama', true, 0]);
+  // cas réel : la zone valeur, réglée sur les lots, commence au milieu de la ligne « Cet objet… » (lue « VGL VISU… »)
+  const c = identifier('detail', await lireEcran('detail', img, { nom: { x: 106, y: 185, w: 400, h: 40 }, valeur: { x: 106, y: 410, w: 505, h: 186 } }, reconnaitre), catalogue);
+  verifier('Lance de Tiama : pas en vente, zone valeur qui coupe le message', [c.objet?.nom, c.pasEnVente ?? false, c.annonces.length], ['Lance de Tiama', true, 0]);
+}
+
 // 4. Liste HDV ressources
 {
   const img = lire('liste-ressources.png');

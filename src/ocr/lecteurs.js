@@ -184,6 +184,13 @@ async function lireColonnes(pre, lignes, rangs, motLot, reconnaitre) {
 // « Cet objet n'est pas en vente actuellement » : aucun exemplaire (ou aucun lot) à l'HDV
 export const RE_PAS_EN_VENTE = /pas\s+en\s+vente|en\s+vente\s+actuel/i;
 
+// Rectangle qui contient les deux zones : le message « pas en vente » est plus haut que les lots,
+// la zone valeur (réglée sur les lots) peut le couper en deux.
+const englobante = (a, b) => {
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+};
+
 // Cherche ce message dans des images prétraitées. La page entière (avec le décor sous le panneau) embrouille
 // parfois Tesseract sur ce texte en italique peu contrasté : on relit alors chaque ligne de texte seule.
 export async function chercherPasEnVente(images, reconnaitre) {
@@ -470,7 +477,8 @@ export async function lireEcran(type, img, zone, reconnaitre, opts = {}) {
     const { annonces, bbox } = await lireLots(marge(pre, 16), reconnaitre, true);
     // aucune rangée avec un lot lisible : peut-être « Cet objet n'est pas en vente actuellement » (lecture en texte)
     if (!annonces.some(a => a.lot != null && (a.lotN ?? 0) >= 2)
-      && await chercherPasEnVente([marge(pre, 16), marge(pretraiter(img, zone.valeur, { ...opts, seuil: 80 }), 16)], reconnaitre)) {
+      && await chercherPasEnVente([marge(pre, 16), marge(pretraiter(img, englobante(zone.nom, zone.valeur), opts), 16),
+        marge(pretraiter(img, englobante(zone.nom, zone.valeur), { ...opts, seuil: 80 }), 16)], reconnaitre)) {
       return { ...nom, prixMoyen: null, annonces: [], pasEnVente: true };
     }
     return { ...nom, prixMoyen: null, annonces: departager(garderRangees(annonces, bbox)) };
