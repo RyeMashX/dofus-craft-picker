@@ -138,9 +138,10 @@ function renderDeroule(ctx) {
 
   const termine = !restant.length;
   $('#plan').innerHTML = `
-    <div class="row small"><b>${faits} / ${total} scans</b><span class="muted">· ≈ ${Math.ceil(secRest / 60)} min restantes · ${plan.confirmation ? 'confirmation du plan de craft' : `prêts visés ${plan.pretsApres}`}</span>
-      <div class="spacer"></div><button id="plan-neuf" class="link small">nouveau plan</button></div>
-    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="plan-tete small"><b>${faits} / ${total} scans</b>${termine ? '' : `<span class="muted">≈ ${Math.ceil(secRest / 60)} min</span>`}
+      <span class="spacer"></span><span class="muted">${plan.confirmation ? 'confirmation du plan de craft' : `prêts visés ${plan.pretsApres}`}</span></div>
+    <div class="plan-prog"><div class="bar"><i style="width:${pct}%"></i></div>
+      <button id="plan-neuf" class="icone-btn" title="Nouveau plan" aria-label="Nouveau plan"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     ${termine ? `<div class="fin"><b>Plan terminé ✓</b><p class="small">${plan.confirmation ? 'Prix confirmés : vérifie les marges du plan de craft, puis génère la liste d\'achat.' : 'Les données sont à jour pour le plan de craft.'}</p><button id="plan-craft" class="primary small">Voir le plan de craft</button></div>` : ''}
     ${hdvsTries.map((h, i) => `<div class="hdv${etatHdv.get(h.hdv) ? ' fini' : ''}">
       <h3 class="hdv-t"><span>${HDV[h.hdv]}${etatHdv.get(h.hdv) ? ' <span class="ok">✓</span>' : ''}</span>${!etatHdv.get(h.hdv) && i > 0 ? `<button class="regen" data-hdv="${h.hdv}" title="Tu es déjà à cet HDV : commence par lui, les autres restent à faire ensuite"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Commencer ici</span></button>` : ''}</h3>

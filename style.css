@@ -578,3 +578,11 @@ i.ca { background: #4a5468; } i.mg { background: var(--ok, #4caf50); } i.mg.neg,
 .ar-l .n { font-weight: 600; }
 .ar-l > b { min-width: 40px; text-align: right; }
 .ar-l > span.muted:not(.small) { min-width: 50px; text-align: right; }
+/* plan de scan : en-tête compact (compte · minutes · objectif) et barre avec bouton « nouveau plan » */
+.plan-tete { display: flex; align-items: baseline; gap: 8px; }
+.plan-prog { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
+.plan-prog .bar { flex: 1; margin: 0; }
+.icone-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border-radius: 6px;
+  background: none; border: 1px solid var(--line); color: var(--muted); cursor: pointer; flex: none; }
+.icone-btn:hover { color: var(--text, #fff); border-color: var(--muted); }
+.icone-btn svg { width: 15px; height: 15px; }
