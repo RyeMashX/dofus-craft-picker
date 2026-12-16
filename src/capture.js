@@ -96,13 +96,13 @@ export async function scanner(zones, mode, onProgres) {
   const px = deux ? { nom: enPixels(zones[`${mode}.nom`], frame), valeur: enPixels(zones[`${mode}.valeur`], frame) } : enPixels(zones[zone], frame);
   onProgres?.({ status: MODES[mode].libelle.toLowerCase() });
   const estUtile = l => ecran === 'courbe' ? l.vendus != null
-    : ecran === 'detail' ? !!(l.titre && l.annonces.length)
+    : ecran === 'detail' ? !!(l.titre && (l.annonces.length || l.pasEnVente))
     : ecran === 'ventes' ? l.lignes.length > 0
     : l.length > 0;
   let lecture = await lireEcran(ecran, frame, px, rec), zoneLue = px;
   // deux zones qui ne donnent rien (panneau ailleurs ce coup-ci) : on relit le panneau entier
   // (mais si les prix ont été lus et seul le nom manque, on garde cette lecture : la saisie reprend les prix)
-  const prixLus = ecran === 'detail' ? lecture.annonces?.length > 0 : lecture.vendus != null;
+  const prixLus = ecran === 'detail' ? lecture.annonces?.length > 0 || !!lecture.pasEnVente : lecture.vendus != null;
   if (deux && !estUtile(lecture) && !prixLus && zones[zone]) { zoneLue = enPixels(zones[zone], frame); lecture = await lireEcran(ecran, frame, zoneLue, rec); }
   dernier = { canvas, zone: zoneLue, texte: textes.join('\n---\n'), mode };
   const utile = estUtile(lecture);
