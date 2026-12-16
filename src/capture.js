@@ -83,6 +83,16 @@ export const MODES = {
   ventes: { ecran: 'ventes', zone: 'ventes', libelle: 'Mes ventes (onglet Vente)' },
 };
 
+// Zone de secours quand les deux zones ne donnent rien : le rectangle qui les englobe, élargi
+// (le panneau a pu grandir ou se décaler un peu). Calculée, plus de zone « panneau entier » à régler.
+function secours({ nom, valeur }, f) {
+  const x0 = Math.min(nom.x, valeur.x), y0 = Math.min(nom.y, valeur.y);
+  const x1 = Math.max(nom.x + nom.w, valeur.x + valeur.w), y1 = Math.max(nom.y + nom.h, valeur.y + valeur.h);
+  const mx = (x1 - x0) * 0.15, my = (y1 - y0) * 0.15;
+  const x = Math.max(0, x0 - mx), y = Math.max(0, y0 - my);
+  return { x, y, w: Math.min(f.width, x1 + mx) - x, h: Math.min(f.height, y1 + my) - y };
+}
+
 // Lit, dans l'image courante, le seul écran correspondant au mode choisi.
 // Retourne { type, lecture, utile } (utile = faux si rien d'exploitable n'a été lu).
 export async function scanner(zones, mode, onProgres) {
@@ -103,7 +113,7 @@ export async function scanner(zones, mode, onProgres) {
   // deux zones qui ne donnent rien (panneau ailleurs ce coup-ci) : on relit le panneau entier
   // (mais si les prix ont été lus et seul le nom manque, on garde cette lecture : la saisie reprend les prix)
   const prixLus = ecran === 'detail' ? lecture.annonces?.length > 0 || !!lecture.pasEnVente : lecture.vendus != null;
-  if (deux && !estUtile(lecture) && !prixLus && zones[zone]) { zoneLue = enPixels(zones[zone], frame); lecture = await lireEcran(ecran, frame, zoneLue, rec); }
+  if (deux && !estUtile(lecture) && !prixLus) { zoneLue = secours(px, frame); lecture = await lireEcran(ecran, frame, zoneLue, rec); }
   dernier = { canvas, zone: zoneLue, texte: textes.join('\n---\n'), mode };
   const utile = estUtile(lecture);
   return { type: ecran, lecture, utile };

@@ -679,6 +679,11 @@ function ouvrirZones(cle = zonesDuMode(S.etat.mode)) {
   };
   const fermer = () => modal.classList.add('hidden');
   $('#zones-cancel').onclick = fermer;
+  // zone déjà réglée : on la garde telle quelle et on passe à la suivante (ex. ne refaire que la zone valeur)
+  const garder = $('#zones-garder');
+  garder.classList.toggle('hidden', !zone);
+  garder.textContent = suite.length ? 'Garder et passer à la suivante' : 'Garder cette zone';
+  garder.onclick = () => { fermer(); if (suite.length) setTimeout(() => ouvrirZones(suite), 0); };
   // par défaut : zone d'origine ; pour les zones nom / valeur, on les retire (retour à la lecture du panneau entier)
   $('#zones-default').onclick = () => {
     const z = { ...S.etat.zones };
