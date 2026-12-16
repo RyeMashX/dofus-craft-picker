@@ -5,7 +5,7 @@
 // - même équipement à un autre prix → tu choisis : fusionner avec une ligne existante ou créer une ligne.
 // « Vendu » sort la ligne de la liste : elle passe dans l'onglet Bilan.
 
-import { supprimerChangement, historiquePrix, ecartPrix, actives, marge, rendement, majLigne, changerPrix, supprimerLigne, marquerVendu, importerCapture, fusionner, nouvelleLigne, trouverLigne } from './ventes.js';
+import { supprimerChangement, historiquePrix, ecartPrix, actives, marge, rendement, majLigne, changerPrix, supprimerLigne, marquerVendu, importerCapture, fusionner, nouvelleLigne, trouverLigne, TAUX_CHANGEMENT } from './ventes.js';
 import { coutEstime } from './craft-plan.js';
 import { compareDofus } from './fraicheur.js';
 import { icone } from './vue-plan.js';
@@ -21,7 +21,7 @@ export function histPrix(ctx, l) {
   if (h.length < 2) return '';
   const e = ecartPrix(l);
   // chaque changement (k ≥ 1) peut être supprimé s'il a été saisi par erreur
-  return `<div class="vt-hist"><span class="muted">prix</span>${h.map((x, k) => `<span class="${k === h.length - 1 ? 'pfin' : ''}${k ? ' chg' : ''}" title="${dateCourte(x.date)}">${ctx.fmtK(x.prix)}${k ? `<button class="chg-x" data-supchg="${l.uid}|${k - 1}" title="Supprimer ce changement de prix (et son 1 % de frais)" aria-label="Supprimer ce changement">×</button>` : ''}</span>`).join('<span class="muted">→</span>')}
+  return `<div class="vt-hist"><span class="muted">prix</span>${h.map((x, k) => `<span class="${k === h.length - 1 ? 'pfin' : ''}${k ? ' chg' : ''}" title="${dateCourte(x.date)}">${ctx.fmtK(x.prix)}${k ? `<button class="chg-x" data-supchg="${l.uid}|${k - 1}" title="Supprimer ce changement de prix (et ses frais)" aria-label="Supprimer ce changement">×</button>` : ''}</span>`).join('<span class="muted">→</span>')}
     <span class="${e < 0 ? 'bad' : 'ok'}" title="Écart au prix initial">${e > 0 ? '+' : ''}${ctx.pct(e)}</span><span class="muted">· ${h.length - 1} changement${h.length > 2 ? 's' : ''}</span></div>`;
 }
 
@@ -30,7 +30,7 @@ const CHAMPS = [['prix', 'Prix'], ['coutCraft', 'Craft'], ['frais', 'Mise en ven
 // Champ montant modifiable d'une ligne
 const aideFrais = (ctx, l) => l.fraisManuel ? 'Saisi à la main. Vide le champ pour revenir à 2 % du prix.'
   : l.statut === 'draft' ? '2 % du prix, recalculé tant que la ligne est « Crafté ».'
-  : `2 % du prix initial${l.changements?.length ? ` + 1 % du nouveau prix à chaque changement (${l.changements.map(c => ctx.fmt(c.prix)).join(', ')})` : ''}. Figé : utilise « Prix modifié » pour un changement de prix à l'HDV.`;
+  : `2 % du prix initial${l.changements?.length ? ` + 2 % du nouveau prix à chaque changement (${l.changements.map(c => ctx.fmt(c.prix)).join(', ')})` : ''}. Figé : utilise « Prix modifié » pour un changement de prix à l'HDV.`;
 export const champ = (ctx, l, k, lib) => `<label class="vf"><span>${k === 'frais' && l.changements?.length ? `${lib} (+${l.changements.length})` : lib}</span><input class="num milliers${k === 'frais' && !l.fraisManuel && l.statut === 'draft' ? ' auto' : ''}" inputmode="numeric" data-uid="${l.uid}" data-champ="${k}" value="${ctx.fmtSaisie(l[k])}"${k === 'frais' ? ` title="${ctx.esc(aideFrais(ctx, l))}"` : k === 'prix' && l.statut === 'valide' ? ' title="Corrige le prix sans toucher aux frais. Pour un changement de prix à l\'HDV, utilise « Prix modifié »."' : ''}></label>`;
 export function brancherChamps(ctx, sel) {
   const { S, $$ } = ctx;
@@ -38,7 +38,7 @@ export function brancherChamps(ctx, sel) {
     e.stopPropagation();
     const [u, k] = b.dataset.supchg.split('|');
     const c = trouverLigne(S.base, u)?.changements?.[+k];
-    if (!c || !(await ctx.confirmer(`Supprimer le changement de prix ${ctx.fmt(c.ancien)} → ${ctx.fmt(c.prix)} ? Son 1 % de frais (${ctx.fmt(c.frais)}) sera retiré.`, { ok: 'Supprimer' }))) return;
+    if (!c || !(await ctx.confirmer(`Supprimer le changement de prix ${ctx.fmt(c.ancien)} → ${ctx.fmt(c.prix)} ? Ses frais (${ctx.fmt(c.frais)}) seront retirés.`, { ok: 'Supprimer' }))) return;
     supprimerChangement(S.base, u, +k); ctx.sauverBase(); ctx.renderTout();
   });
   $$(`${sel} input[data-champ]`).forEach(el => el.onchange = () => {
@@ -75,7 +75,7 @@ function carteReleve(ctx) {
   const trancher = R.aTrancher.map((a, i) => {
     const ex = actives(S.base).filter(l => l.id === a.id);
     return `<div class="tr-l"><div class="cp-nom">${icone(items.get(a.id)?.iconId)} <span class="n">${esc(a.nom)}</span> <span class="muted small">lu à</span> <b>${fmt(a.prix)}</b></div>
-      <div class="tr-choix">${ex.map(l => `<button class="secondary small" data-fus="${i}" data-uid="${l.uid}" title="${l.statut === 'valide' ? 'Tu as changé le prix de cette annonce : nouveau prix et + 1 % de frais' : 'Ligne « Crafté » : nouveau prix, frais recalculés à 2 %'}">Fusionner avec la ligne du ${dateCourte(l.dateMiseEnVente)} (${l.prix == null ? 'sans prix' : fmtK(l.prix)})</button>`).join('')}
+      <div class="tr-choix">${ex.map(l => `<button class="secondary small" data-fus="${i}" data-uid="${l.uid}" title="${l.statut === 'valide' ? 'Tu as changé le prix de cette annonce : nouveau prix et + 2 % de frais' : 'Ligne « Crafté » : nouveau prix, frais recalculés à 2 %'}">Fusionner avec la ligne du ${dateCourte(l.dateMiseEnVente)} (${l.prix == null ? 'sans prix' : fmtK(l.prix)})</button>`).join('')}
         <button class="primary small" data-nouv="${i}">Nouvelle ligne</button><button class="link small" data-ign="${i}">ignorer</button></div></div>`;
   }).join('');
   return `<div class="lect"><div class="row"><h3>Relevé de mes ventes</h3><span class="muted small">${R.captures} capture${R.captures > 1 ? 's' : ''}</span><div class="spacer"></div><button id="rv-fin" class="link small">fermer</button></div>
@@ -127,9 +127,9 @@ export function renderVentes(ctx) {
       ${histPrix(ctx, l)}
       <div class="vt-champs">${CHAMPS.map(([k, lib]) => champ(ctx, l, k, lib)).join('')}</div>
       ${S.chgPrix === l.uid ? `<div class="vt-chg"><label class="vf"><span>Nouveau prix à l'HDV</span><input id="chg-prix" class="num milliers" inputmode="numeric" value="${ctx.fmtSaisie(l.prix)}"></label>
-        <button id="chg-ok" class="primary small">OK, + 1 % de frais</button><button id="chg-annuler" class="link small">annuler</button></div>` : ''}
+        <button id="chg-ok" class="primary small">OK, + 2 % de frais</button><button id="chg-annuler" class="link small">annuler</button></div>` : ''}
       <div class="vt-actions"><button class="secondary small vendu-btn" data-st3="vendu" data-uid="${l.uid}"${l.statut === 'draft' ? ' disabled title="Passe d\'abord la ligne « En vente »"' : ' title="Vendu : la ligne quitte cette liste et passe dans le Bilan"'}>✓ Vendu</button>
-        ${l.statut === 'valide' && l.prix != null && S.chgPrix !== l.uid ? `<button class="secondary small" data-chg="${l.uid}" title="Tu as changé le prix à l'HDV : nouveau prix et + 1 % de ce prix dans les frais">Prix modifié</button>` : ''}<span class="spacer"></span><button class="retirer" data-suppr="${l.uid}" title="Supprimer la ligne (pas vendu, retiré de l'HDV)">✕</button></div>
+        ${l.statut === 'valide' && l.prix != null && S.chgPrix !== l.uid ? `<button class="secondary small" data-chg="${l.uid}" title="Tu as changé le prix à l'HDV : nouveau prix et + 2 % de ce prix dans les frais">Prix modifié</button>` : ''}<span class="spacer"></span><button class="retirer" data-suppr="${l.uid}" title="Supprimer la ligne (pas vendu, retiré de l'HDV)">✕</button></div>
     </div>`;
   };
 
@@ -156,7 +156,7 @@ export function renderVentes(ctx) {
       ${filtre ? '<button id="vt-raz" class="link small">tout afficher</button>' : ''}
     </div>` : ''}
     ${lignes.length ? `<div class="cp">${lignes.map(ligne).join('')}</div>` : toutes.length ? '<p class="muted small">Aucune ligne pour ces filtres.</p>' : '<p class="muted small">Rien en vente. Mets des crafts en vente depuis l\'onglet Craft, scanne ta liste à l\'HDV ou ajoute-les à la main avec « + ».</p>'}
-    <p class="muted small">Marge = prix − craft − mise en vente − FM. Statut : Crafté → En vente → Vendu. Mise en vente : 2 % du prix, recalculés tant que la ligne est « Crafté », figés une fois « En vente » ; « Prix modifié » ajoute 1 % du nouveau prix. Un équipement en vente n'est pas proposé dans le plan de craft.</p>`;
+    <p class="muted small">Marge = prix − craft − mise en vente − FM. Statut : Crafté → En vente → Vendu. Mise en vente : 2 % du prix, recalculés tant que la ligne est « Crafté », figés une fois « En vente » ; « Prix modifié » ajoute 2 % du nouveau prix. Un équipement en vente n'est pas proposé dans le plan de craft.</p>`;
 
   const p = ctx.params(), coutDe = id => coutEstime(S.catalogue, S.base, p, id);
   const R = S.releveVentes;
@@ -174,7 +174,7 @@ export function renderVentes(ctx) {
     ctx.sauverBase(); ctx.renderTout();
   });
   $$('#ventes [data-chg]').forEach(b => b.onclick = () => { S.chgPrix = b.dataset.chg; ctx.renderTout(); const i = $('#chg-prix'); i?.focus(); i?.select(); });
-  const okChg = () => { const p = ctx.nombreSaisi($('#chg-prix').value), l = trouverLigne(S.base, S.chgPrix); S.chgPrix = null; if (p && l && p !== l.prix) { changerPrix(S.base, l.uid, p); ctx.sauverBase(); ctx.toast(`Nouveau prix ${ctx.fmt(p)} · frais + ${ctx.fmt(Math.round(p * 0.01))}`); } ctx.renderTout(); };
+  const okChg = () => { const p = ctx.nombreSaisi($('#chg-prix').value), l = trouverLigne(S.base, S.chgPrix); S.chgPrix = null; if (p && l && p !== l.prix) { changerPrix(S.base, l.uid, p); ctx.sauverBase(); ctx.toast(`Nouveau prix ${ctx.fmt(p)} · frais + ${ctx.fmt(Math.round(p * TAUX_CHANGEMENT))}`); } ctx.renderTout(); };
   if ($('#chg-ok')) { $('#chg-ok').onclick = okChg; $('#chg-prix').onkeydown = e => { if (e.key === 'Enter') okChg(); if (e.key === 'Escape') { S.chgPrix = null; ctx.renderTout(); } }; $('#chg-annuler').onclick = () => { S.chgPrix = null; ctx.renderTout(); }; }
   $$('#ventes [data-suppr]').forEach(b => b.onclick = async () => { if (!(await ctx.confirmer('Supprimer cette ligne ? (pour un exemplaire vendu, utilise plutôt « Vendu »)', { ok: 'Supprimer' }))) return; supprimerLigne(S.base, b.dataset.suppr); ctx.sauverBase(); ctx.renderTout(); });
   brancherChamps(ctx, '#ventes');

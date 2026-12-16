@@ -60,28 +60,28 @@ test('import OCR : deux exemplaires du même item sur un même écran = deux lig
   assert.equal(lotsEnVente(b, 5), 2);
 });
 
-test('frais : 2 % recalculés en draft, figés une fois validée, + 1 % du nouveau prix à chaque changement', () => {
+test('frais : 2 % recalculés en draft, figés une fois validée, + 2 % du nouveau prix à chaque changement', () => {
   const b = creerBase();
   const l = ajouterVente(b, { id: 7, prix: 10_000_000, coutCraft: 6e6 });
   majLigne(b, l.uid, 'prix', 9_000_000); assert.equal(l.frais, 180_000);       // draft : recalcul
   majLigne(b, l.uid, 'statut', 'valide');
   majLigne(b, l.uid, 'prix', 9_500_000); assert.equal(l.frais, 180_000);       // validée : correction, frais figés
-  changerPrix(b, l.uid, 8_000_000, 5); assert.equal(l.frais, 260_000);         // + 1 % de 8 M
-  changerPrix(b, l.uid, 7_000_000, 6); assert.equal(l.frais, 330_000);         // + 1 % de 7 M
+  changerPrix(b, l.uid, 8_000_000, 5); assert.equal(l.frais, 340_000);         // + 2 % de 8 M
+  changerPrix(b, l.uid, 7_000_000, 6); assert.equal(l.frais, 480_000);         // + 2 % de 7 M
   assert.equal(l.prix, 7_000_000);
   assert.equal(l.changements.length, 2);
-  assert.deepEqual(l.changements[0], { date: 5, ancien: 9_500_000, prix: 8_000_000, frais: 80_000 });
+  assert.deepEqual(l.changements[0], { date: 5, ancien: 9_500_000, prix: 8_000_000, frais: 160_000 });
   majLigne(b, l.uid, 'statut', 'draft'); assert.equal(l.frais, 140_000);       // retour en draft : 2 % du prix
   const d = ajouterVente(b, { id: 8, prix: 1_000_000 });
   changerPrix(b, d.uid, 900_000); assert.equal(d.frais, 18_000);               // draft : simple recalcul
 });
 
-test('import OCR : fusion d\'une ligne validée = changement de prix (+ 1 %)', () => {
+test('import OCR : fusion d\'une ligne validée = changement de prix (+ 2 %)', () => {
   const b = creerBase();
   const l = ajouterVente(b, { id: 9, statut: 'valide', prix: 5_000_000 });
   fusionner(b, l.uid, 4_000_000);
   assert.equal(l.prix, 4_000_000);
-  assert.equal(l.frais, 100_000 + 40_000);
+  assert.equal(l.frais, 100_000 + 80_000);
 });
 
 test('migration : ancien compteur → lignes validées', () => {
@@ -143,12 +143,22 @@ test('supprimer un changement de prix : frais retirés, prix et historique recou
   const { supprimerChangement } = await import('../src/ventes.js');
   const b = creerBase();
   const l = ajouterVente(b, { id: 4, statut: 'valide', prix: 10_000_000 });   // frais 200 k
-  changerPrix(b, l.uid, 9_000_000, 1); changerPrix(b, l.uid, 8_000_000, 2);  // + 90 k + 80 k
+  changerPrix(b, l.uid, 9_000_000, 1); changerPrix(b, l.uid, 8_000_000, 2);  // + 180 k + 160 k
   supprimerChangement(b, l.uid, 0);                                           // le 10 M → 9 M était une erreur
-  assert.equal(l.frais, 280_000); assert.equal(l.prix, 8_000_000);
+  assert.equal(l.frais, 360_000); assert.equal(l.prix, 8_000_000);
   assert.deepEqual(historiquePrix(l).map(x => x.prix), [10_000_000, 8_000_000]);
   supprimerChangement(b, l.uid, 0);                                           // dernier : retour au prix d'avant
   assert.equal(l.prix, 10_000_000); assert.equal(l.frais, 200_000); assert.equal(l.changements.length, 0);
+});
+
+test('changement de prix enregistré avant la hausse à 2 % : ses frais à 1 % restent tels quels', () => {
+  const b = creerBase();
+  const l = ajouterVente(b, { id: 5, statut: 'valide', prix: 10_000_000 });
+  // ligne d'avant la mise à jour : un changement à 9 M compté 1 %
+  l.changements = [{ date: 1, ancien: 10_000_000, prix: 9_000_000, frais: 90_000 }]; l.prix = 9_000_000; l.frais = 290_000;
+  changerPrix(b, l.uid, 8_000_000, 2);                                         // nouveau : + 2 % de 8 M
+  assert.equal(l.frais, 290_000 + 160_000);
+  assert.equal(l.changements[0].frais, 90_000);
 });
 
 test('prix par item : prix moyen, marge moyenne et rendement', () => {

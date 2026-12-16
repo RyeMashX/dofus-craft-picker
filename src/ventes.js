@@ -5,13 +5,15 @@
 //            'valide' prix et coûts vérifiés à la main (ou lus à l'HDV par OCR)
 //            'vendu'  sorti de la liste, visible dans le Bilan
 // Marge = prix − coût du craft − frais de mise en vente − coût de FM.
-// Frais (règle de l'HDV) : 2 % du prix initial, puis 1 % du nouveau prix à chaque changement de prix.
+// Frais (règle de l'HDV) : 2 % du prix initial, puis 2 % du nouveau prix à chaque changement de prix (1 % avant la mise à jour de décembre 2026).
 //   - en draft : recalculés à 2 % du prix à chaque modification (la ligne n'est pas encore figée) ;
-//   - validée : ils ne bougent plus, sauf saisie manuelle ou « prix modifié » (changerPrix : + 1 % du nouveau prix).
+//   - validée : ils ne bougent plus, sauf saisie manuelle ou « prix modifié » (changerPrix : + 2 % du nouveau prix).
 //   changements = [{ date, ancien, prix, frais }] historique des changements de prix.
 // Règle : tant qu'un équipement a au moins une ligne draft ou validée, il n'est pas proposé dans le plan de craft.
 
-export const TAUX_FRAIS = 0.02, TAUX_CHANGEMENT = 0.01;
+// Changement de prix : 1 % jusqu'à la mise à jour de décembre 2026, 2 % depuis. Les frais déjà enregistrés
+// pour un changement gardent leur montant (c.frais), seuls les nouveaux changements comptent 2 %.
+export const TAUX_FRAIS = 0.02, TAUX_CHANGEMENT = 0.02;
 const ACTIFS = new Set(['draft', 'valide']);
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -51,7 +53,7 @@ export function majLigne(base, u, champ, valeur) {
   return l;
 }
 
-// Changement de prix à l'HDV : nouveau prix et + 1 % du nouveau prix dans les frais (une ligne draft recalcule simplement ses 2 %)
+// Changement de prix à l'HDV : nouveau prix et + 2 % du nouveau prix dans les frais (une ligne draft recalcule simplement ses 2 %)
 export function changerPrix(base, u, prix, maintenant = Date.now()) {
   const l = trouverLigne(base, u);
   if (!l || prix == null || prix === l.prix) return l;
@@ -92,7 +94,7 @@ export function importerCapture(base, identifie, coutDe, maintenant = Date.now()
   return res;
 }
 
-// Résolution : fusion = l'annonce suivie a changé de prix à l'HDV (+ 1 % du nouveau prix si la ligne est validée)
+// Résolution : fusion = l'annonce suivie a changé de prix à l'HDV (+ 2 % du nouveau prix si la ligne est validée)
 export const fusionner = (base, u, prix, maintenant = Date.now()) => changerPrix(base, u, prix, maintenant);
 // statut : 'valide' pour une annonce lue à l'HDV, 'draft' pour un ajout à la main (à vérifier avant de valider)
 export const nouvelleLigne = (base, id, prix, coutDe, maintenant = Date.now(), statut = 'valide') =>
@@ -119,7 +121,7 @@ export function coutFmEstime(base, id) {
 const fmDe = (base, id) => coutFmEstime(base, id)?.valeur ?? null;
 
 // ---------- historique des prix ----------
-// Supprimer le changement k (saisi par erreur) : ses frais (1 %) sont retirés ; si c'était le dernier,
+// Supprimer le changement k (saisi par erreur) : ses frais sont retirés ; si c'était le dernier,
 // la ligne reprend le prix d'avant ; sinon le changement suivant repart du prix d'avant.
 export function supprimerChangement(base, u, k) {
   const l = trouverLigne(base, u), c = l?.changements?.[k];
