@@ -587,3 +587,10 @@ i.ca { background: #4a5468; } i.mg { background: var(--ok, #4caf50); } i.mg.neg,
 .icone-btn:hover { color: var(--text, #fff); border-color: var(--muted); }
 .icone-btn svg { width: 15px; height: 15px; }
 label.chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+/* bouton bascule (ex. FM comprise / exclue) : pastille allumée quand actif */
+.bascule { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px; font-size: 13px;
+  background: none; border: 1px solid var(--line); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.bascule:hover { border-color: var(--muted); color: var(--text, #e6e6ea); }
+.bascule .pt-bascule { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+.bascule.on { border-color: var(--accent); color: var(--text, #e6e6ea); }
+.bascule.on .pt-bascule { background: var(--accent); box-shadow: 0 0 0 3px rgba(240, 190, 80, 0.18); }

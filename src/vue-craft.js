@@ -43,6 +43,8 @@ export function renderCraft(ctx) {
   if (!S.catalogue) return;
   const avecFm = S.etat.craftFm !== false;
   const { liste, offres, plan, genere, ev, p } = etatCraft(ctx, { sansFm: !avecFm });
+  // bascule FM comprise / exclue : le coût estimé de la FM entre ou non dans tous les chiffres de l'onglet
+  const boutonFm = `<button id="cp-fm" class="bascule${avecFm ? ' on' : ''}" aria-pressed="${avecFm}" title="${avecFm ? 'FM comprise dans les coûts et les marges de l\'onglet. Clic : l\'exclure' : 'FM exclue des coûts et des marges de l\'onglet. Clic : la compter'} (la recommandation du plan compte toujours la FM)"><i class="pt-bascule"></i>${avecFm ? 'FM comprise' : 'FM exclue'}</button>`;
   const budget = S.etat.budget * 1e6;
   const C = (S.etat.craftVue ??= { filtre: 'tous' });
 
@@ -111,14 +113,14 @@ export function renderCraft(ctx) {
     <div class="row"><h2>Plan de craft</h2></div>
     <div class="row"><label class="sel">Budget <input id="budget" type="text" inputmode="decimal" class="num" value="${S.etat.budget}"> M</label>
       <button id="cp-generer" class="primary">Générer le plan de craft</button>
-      <span class="spacer"></span><label class="chk muted small" title="Décoché : le coût estimé de la FM n'entre dans aucun chiffre de l'onglet. La recommandation du plan compte toujours la FM."><input type="checkbox" id="cp-fm"${avecFm ? ' checked' : ''}> FM comprise</label></div>
+      <span class="spacer"></span>${boutonFm}</div>
     <p class="muted small">Le plan est calculé une fois, puis il ne bouge plus : seuls ses chiffres suivent les prix. Tu peux le modifier à la main, ou ajouter directement des crafts depuis la liste ci-dessous.</p>`
   : `
     <div class="row"><h2>Plan de craft</h2>
       <span class="muted small">${g ? `${g.manuel ? 'composé' : 'généré'} le ${dateCourte(g.date)}${g.manuel ? '' : ` pour ${g.budget} M`}` : ''}</span>
       <div class="spacer"></div><button id="cp-generer" class="regen" title="Recalculer une recommandation à partir du budget (remplace le plan actuel)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12 1.8v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Régénérer</span></button></div>
     <div class="row small"><label class="sel muted">Budget <input id="budget" type="text" inputmode="decimal" class="num" value="${S.etat.budget}"> M</label>
-      <span class="spacer"></span><label class="chk muted" title="Décoché : le coût estimé de la FM n'entre dans aucun chiffre de l'onglet (coûts, marges, ${ctx.nomRatio()}, crafts viables). La recommandation du plan compte toujours la FM."><input type="checkbox" id="cp-fm"${avecFm ? ' checked' : ''}> FM comprise</label></div>
+      <span class="spacer"></span>${boutonFm}</div>
     <div class="kpis kpis4">
       <div class="kpi"><div class="v ${ev.marge < 0 ? 'bad' : 'ok'}">${fmtK(ev.marge)}</div><div class="l">marge, ${ctx.nomRatio()} ${rpct(ev.rendement, ev.marge, ev.lignes.reduce((s, l) => s + (l.prixVente ?? 0) * l.n, 0))}</div></div>
       <div class="kpi"><div class="v${depasseBudget ? ' bad' : ''}">${fmtK(ev.capital)}</div><div class="l">à investir sur ${fmtK(budget)}</div></div>
@@ -168,7 +170,7 @@ export function renderCraft(ctx) {
   $('#craft-plan').innerHTML = planHtml;
   $('#craft-viables').innerHTML = viablesHtml;
 
-  $('#cp-fm').onchange = e => { S.etat.craftFm = e.target.checked; ctx.sauverEtat(); ctx.renderTout(); };
+  $('#cp-fm').onclick = () => { S.etat.craftFm = !avecFm; ctx.sauverEtat(); ctx.renderTout(); };
   $('#budget').onchange = e => { S.etat.budget = Math.max(0, Number(String(e.target.value).replace(',', '.')) || 0); ctx.sauverEtat(); ctx.renderTout(); };
   $('#cp-generer').onclick = generer;
   const ach = $('#cp-achats');
