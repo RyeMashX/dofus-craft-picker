@@ -243,7 +243,7 @@ function voletCraft(ctx, f, n, p) {
   return `<div class="volet">
     <div class="vo-u">
       <div><span>Craft</span><b>${fmtK(craftU)}</b></div>
-      <div><span>FM</span><b>${p.inclureFm === false ? '<i class="muted">non comptée</i>' : fs ? fmtK(fmU) : '<i class="muted">n/a</i>'}</b></div>
+      <div><span>FM</span>${!fs ? '<b><i class="muted">n/a</i></b>' : p.inclureFm === false ? `<b class="muted">${fmtK(fs.valeur)}</b><em>non comptée</em>` : `<b>${fmtK(fmU)}</b>`}</div>
       <div><span>Vente</span><b>${fmtK(venteU)}</b></div>
       <div><span>Marge</span><b class="${margeU == null ? '' : margeU >= 0 ? 'ok' : 'bad'}">${fmtK(margeU)}</b><em title="${ctx.nomRatio(true)}">${rpct(rdt, margeU, venteU)}</em></div>
     </div>
