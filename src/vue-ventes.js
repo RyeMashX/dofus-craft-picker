@@ -123,7 +123,7 @@ export function renderVentes(ctx) {
       <div class="cp-nom">${icone(it.iconId)} <span class="n" title="${esc(it.nom)}">${esc(it.nom)}</span>
         <button class="etape et-${l.statut}" data-st3="${l.statut === 'draft' ? 'valide' : 'draft'}" data-uid="${l.uid}" title="${l.statut === 'draft' ? 'Crafté, pas encore à l\'HDV. Clique quand il est mis en vente.' : 'Mis en vente à l\'HDV (frais figés). Clique pour repasser en « Crafté ».'}"><i></i>${l.statut === 'draft' ? 'Crafté' : 'En vente'}</button></div>
       <div class="vt-meta"><label class="vf-date"><span>en vente le</span><input type="date" data-uid="${l.uid}" data-date="dateMiseEnVente" value="${jourIso(l.dateMiseEnVente)}"></label>
-        <span class="spacer"></span><span class="muted small">marge</span> <b class="${m == null ? 'muted' : m >= 0 ? 'ok' : 'bad'}">${fmtK(m)}</b> <span class="muted small">${pct(rendement(l))}</span></div>
+        <span class="spacer"></span><span class="muted small">marge</span> <b class="${m == null ? 'muted' : m >= 0 ? 'ok' : 'bad'}">${fmtK(m)}</b> <span class="muted small" title="${ctx.nomRatio(true)}">${ctx.rpct(rendement(l), m, l.prix)}</span></div>
       ${histPrix(ctx, l)}
       <div class="vt-champs">${CHAMPS.map(([k, lib]) => champ(ctx, l, k, lib)).join('')}</div>
       ${S.chgPrix === l.uid ? `<div class="vt-chg"><label class="vf"><span>Nouveau prix à l'HDV</span><input id="chg-prix" class="num milliers" inputmode="numeric" value="${ctx.fmtSaisie(l.prix)}"></label>
@@ -137,7 +137,7 @@ export function renderVentes(ctx) {
     <div class="kpis kpis4">
       <div class="kpi"><div class="v">${lignes.length}${filtre ? `<span class="muted small"> / ${toutes.length}</span>` : ''}</div><div class="l">lignes${drafts ? `, dont ${drafts} craftée${drafts > 1 ? 's' : ''}` : ''}</div></div>
       <div class="kpi"><div class="v">${fmtK(somme(l => l.prix))}</div><div class="l">valeur affichée</div></div>
-      <div class="kpi"><div class="v ${somme(marge) < 0 ? 'bad' : 'ok'}">${fmtK(somme(marge))} <span class="kpi-pct">${pct(rdtGlobal)}</span></div><div class="l" title="Marge rapportée au coût (craft + FM) des lignes qui ont un prix">marge attendue</div></div>
+      <div class="kpi"><div class="v ${somme(marge) < 0 ? 'bad' : 'ok'}">${fmtK(somme(marge))} <span class="kpi-pct" title="${ctx.nomRatio(true)}">${ctx.rpct(rdtGlobal, avecPrix.reduce((s, l) => s + marge(l), 0), avecPrix.reduce((s, l) => s + l.prix, 0))}</span></div><div class="l" title="${ctx.nomRatio(true)} des lignes qui ont un prix (réglable dans les réglages : mark-up ou taux de marge)">marge attendue</div></div>
       <div class="kpi"><div class="v">${fmtK(somme(l => (l.coutCraft ?? 0) + (l.coutFm ?? 0)))}</div><div class="l">immobilisé</div></div>
     </div>
     <div class="row">
@@ -152,7 +152,7 @@ export function renderVentes(ctx) {
       <input id="vt-q" type="search" placeholder="Filtrer par nom…" value="${esc(F.q ?? '')}" autocomplete="off" spellcheck="false">
       <div id="vt-statut" class="seg small">${[['tous', 'tous'], ['draft', 'craftés'], ['valide', 'en vente']].map(([k, l]) => `<button data-st="${k}" class="${F.statut === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <select id="vt-autre" title="Filtre">${[['tous', 'toutes les lignes'], ['sansPrix', 'sans prix'], ['negative', 'marge négative'], ['j7', 'en vente depuis + 7 j'], ['j14', 'en vente depuis + 14 j']].map(([k, l]) => `<option value="${k}"${F.autre === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      <select id="vt-tri" title="Tri">${[['nom', 'tri : nom'], ['ancien', 'tri : plus anciennes'], ['recent', 'tri : plus récentes'], ['prix', 'tri : prix ↓'], ['marge', 'tri : marge ↓'], ['rendement', 'tri : rendement ↓'], ['rendementAsc', 'tri : rendement ↑']].map(([k, l]) => `<option value="${k}"${F.tri === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <select id="vt-tri" title="Tri">${[['nom', 'tri : nom'], ['ancien', 'tri : plus anciennes'], ['recent', 'tri : plus récentes'], ['prix', 'tri : prix ↓'], ['marge', 'tri : marge ↓'], ['rendement', `tri : ${ctx.nomRatio()} ↓`], ['rendementAsc', `tri : ${ctx.nomRatio()} ↑`]].map(([k, l]) => `<option value="${k}"${F.tri === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
       ${filtre ? '<button id="vt-raz" class="link small">tout afficher</button>' : ''}
     </div>` : ''}
     ${lignes.length ? `<div class="cp">${lignes.map(ligne).join('')}</div>` : toutes.length ? '<p class="muted small">Aucune ligne pour ces filtres.</p>' : '<p class="muted small">Rien en vente. Mets des crafts en vente depuis l\'onglet Craft, scanne ta liste à l\'HDV ou ajoute-les à la main avec « + ».</p>'}

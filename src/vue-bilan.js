@@ -23,7 +23,7 @@ const debutDe = (g, t) => { const d = new Date(t); return (GRAINS[g].debut ?? (x
 const MAX_BARRES = 90;
 const COLONNES = [
   ['nom', 'équipement'], ['ventes', 'ventes', 'Nombre de ventes'], ['prixMoyen', 'prix', 'Prix de vente moyen'],
-  ['margeMoyenne', 'marge', 'Marge moyenne par vente, et rendement'], ['margeTotale', 'total', 'Marge totale'],
+  ['margeMoyenne', 'marge', 'Marge moyenne par vente, et ratio de marge (réglage : mark-up ou taux de marge)'], ['margeTotale', 'total', 'Marge totale'],
   ['delaiMoyen', 'délai', 'Délai moyen entre mise en vente et vente'], ['changementsMoyens', 'chgts', 'Changements de prix moyens par vente'],
   ['ecartMoyen', 'écart', 'Écart moyen du prix de vente au prix initial'],
 ];
@@ -120,7 +120,7 @@ export function renderBilan(ctx) {
     const top = [...parItem].sort((x, y) => y.margeTotale - x.margeTotale).slice(0, 8);
     if (!top.length) return '';
     const max = Math.max(...top.map(x => Math.abs(x.margeTotale)), 1);
-    return `<div class="gr"><h4>Marge totale par équipement</h4>${top.map(x => `<div class="gh" title="${esc(x.nom)} : ${x.ventes} vente${x.ventes > 1 ? 's' : ''}, marge ${fmtK(x.margeTotale)} (${pct(x.rendement)})">
+    return `<div class="gr"><h4>Marge totale par équipement</h4>${top.map(x => `<div class="gh" title="${esc(x.nom)} : ${x.ventes} vente${x.ventes > 1 ? 's' : ''}, marge ${fmtK(x.margeTotale)} (${ctx.nomRatio()} ${ctx.rpct(x.rendement, x.margeTotale, x.prixMoyen * x.ventes)})">
       <span class="gh-n">${esc(x.nom)}</span><span class="gh-b"><i class="${x.margeTotale < 0 ? 'neg' : ''}" style="width:${(100 * Math.abs(x.margeTotale) / max).toFixed(1)}%"></i></span><b class="${x.margeTotale < 0 ? 'bad' : ''}">${fmtK(x.margeTotale)}</b></div>`).join('')}</div>`;
   })();
   const graphDelais = (() => {
@@ -144,12 +144,12 @@ export function renderBilan(ctx) {
       ${ligneTip('Craft', `− ${fmt(l.coutCraft ?? 0)}`, 'moins')}
       ${ligneTip(nch ? 'Mise en vente et changements' : 'Mise en vente', `− ${fmt(l.frais ?? 0)}`, 'moins')}
       ${ligneTip('FM', `− ${fmt(l.coutFm ?? 0)}`, 'moins')}
-      <div class="tb-l tb-total"><span>Marge</span><b class="${m >= 0 ? 'ok' : 'bad'}">${fmt(m)} <small>${pct(rendement(l))}</small></b></div></div>`;
+      <div class="tb-l tb-total"><span>Marge</span><b class="${m >= 0 ? 'ok' : 'bad'}">${fmt(m)} <small title="${ctx.nomRatio(true)}">${ctx.rpct(rendement(l), m, l.prix)}</small></b></div></div>`;
     const tipChg = nch ? `<div class="tip-bulle"><div class="tb-t">Historique des prix</div>
       <div class="tb-l tb-th"><span>date</span><span>prix</span><span>frais</span></div>
       ${h.map((x, k) => `<div class="tb-l tb-3${k === h.length - 1 ? ' tb-dernier' : ''}"><span>${dateCourte(x.date)}${k ? '' : ' <em>initial</em>'}</span><b>${fmt(x.prix)}</b><span class="muted">${k ? fmt(l.changements[k - 1].frais) : '–'}</span></div>`).join('')}</div>` : '';
     return `<tr class="bv"><td>${dateCourte(l.dateMiseEnVente)}</td><td>${dateCourte(l.dateVente)}</td>
-      <td class="r">${fmtK(l.prix)}</td><td class="r"><span class="ib"><span class="souligne ${m >= 0 ? 'ok' : 'bad'}">${fmtK(m)}</span> <span class="muted">${pct(rendement(l))}</span>${tipMarge}</span></td>
+      <td class="r">${fmtK(l.prix)}</td><td class="r"><span class="ib"><span class="souligne ${m >= 0 ? 'ok' : 'bad'}">${fmtK(m)}</span> <span class="muted" title="${ctx.nomRatio(true)}">${ctx.rpct(rendement(l), m, l.prix)}</span>${tipMarge}</span></td>
       <td class="r">${nch ? `<span class="ib"><span class="souligne">${nch}</span>${tipChg}</span>` : '<span class="muted">0</span>'}</td><td class="r">${jours(d)}</td>
       <td class="r bv-act"><button class="link small" data-bedit="${l.uid}">${edit ? 'fermer' : 'modifier'}</button></td></tr>
       ${edit ? `<tr class="bv-edit"><td colspan="7">
@@ -166,7 +166,7 @@ export function renderBilan(ctx) {
     ${parItem.map(p => { const it = items.get(p.id), ouvert = ouverts.has(p.id);
       return `<tr class="pi-l${ouvert ? ' ouvert' : ''}" data-pi="${p.id}"><td class="tn"><span class="chev" aria-hidden="true"></span>${icone(it?.iconId)}<span>${esc(p.nom)}</span></td>
         <td class="r">${p.ventes}</td><td class="r">${fmtK(p.prixMoyen)}</td>
-        <td class="r"><b class="${p.margeMoyenne >= 0 ? 'ok' : 'bad'}">${fmtK(p.margeMoyenne)}</b> <span class="muted">${pct(p.rendement)}</span></td>
+        <td class="r"><b class="${p.margeMoyenne >= 0 ? 'ok' : 'bad'}">${fmtK(p.margeMoyenne)}</b> <span class="muted" title="${ctx.nomRatio(true)}">${ctx.rpct(p.rendement, p.margeMoyenne, p.prixMoyen)}</span></td>
         <td class="r ${p.margeTotale < 0 ? 'bad' : ''}">${fmtK(p.margeTotale)}</td><td class="r">${jours(p.delaiMoyen)}</td>
         <td class="r">${p.changementsMoyens.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}</td>
         <td class="r ${p.ecartMoyen < 0 ? 'bad' : ''}">${p.ecartMoyen ? `${p.ecartMoyen > 0 ? '+' : ''}${pct(p.ecartMoyen)}` : '0 %'}</td></tr>
@@ -185,7 +185,7 @@ export function renderBilan(ctx) {
     <div class="kpis kpis3">
       <div class="kpi"><div class="v">${b.ventes}${filtre ? `<span class="muted small"> / ${toutes.length}</span>` : ''}</div><div class="l">ventes</div></div>
       <div class="kpi"><div class="v">${fmtK(b.ca)}</div><div class="l">chiffre d'affaires</div></div>
-      <div class="kpi"><div class="v ${b.marge >= 0 ? 'ok' : 'bad'}">${fmtK(b.marge)}</div><div class="l">marge, ${pct(b.rendement)}</div></div>
+      <div class="kpi"><div class="v ${b.marge >= 0 ? 'ok' : 'bad'}">${fmtK(b.marge)}</div><div class="l">marge, ${ctx.nomRatio()} ${ctx.rpct(b.rendement, b.marge, b.ca)}</div></div>
     </div>
     ${b.ventes ? `<div class="kpis kpis3">
       <div class="kpi"><div class="v">${jours(b.delaiMoyen)}</div><div class="l">délai moyen de vente</div></div>

@@ -28,9 +28,10 @@ export const signaturePlan = plan => JSON.stringify(Object.entries(plan ?? {}).f
 const dateCourte = t => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 // Calcul partagé avec l'onglet Achats : crafts viables, plan figé, évaluation
-export function etatCraft(ctx) {
-  const { S } = ctx, p = ctx.params();
-  const cle = `${ctx.versionBase()}|${JSON.stringify(S.etat.reglages)}`;
+// sansFm : affichage de l'onglet Craft avec la case « FM comprise » décochée (le coût de la FM n'entre dans aucun chiffre).
+export function etatCraft(ctx, { sansFm = false } = {}) {
+  const { S } = ctx, p = { ...ctx.params(), ...(sansFm ? { inclureFm: false } : {}) };
+  const cle = `${ctx.versionBase()}|${JSON.stringify(S.etat.reglages)}|${sansFm}`;
   if (S.cacheCraft?.cle !== cle) S.cacheCraft = { cle, ...viables(S.catalogue, S.base, p) };
   const { liste, offres } = S.cacheCraft;
   const plan = S.etat.craftPlan ?? {};
@@ -38,9 +39,10 @@ export function etatCraft(ctx) {
 }
 
 export function renderCraft(ctx) {
-  const { S, $, $$, esc, fmtK, pct } = ctx;
+  const { S, $, $$, esc, fmtK, pct, rpct, versRatio } = ctx;
   if (!S.catalogue) return;
-  const { liste, offres, plan, genere, ev, p } = etatCraft(ctx);
+  const avecFm = S.etat.craftFm !== false;
+  const { liste, offres, plan, genere, ev, p } = etatCraft(ctx, { sansFm: !avecFm });
   const budget = S.etat.budget * 1e6;
   const C = (S.etat.craftVue ??= { filtre: 'tous' });
 
@@ -56,7 +58,9 @@ export function renderCraft(ctx) {
     if (genere && Object.keys(plan).length && !(await ctx.confirmer('Remplacer le plan de craft actuel par une nouvelle recommandation ?', { ok: 'Régénérer' }))) return;
     S.etat.craftGenere = { date: Date.now(), budget: S.etat.budget };
     S.etat.craftRef = {}; // marges de référence : reprises au prochain affichage
-    fixer(recommanderDansBudget(liste, offres, budget, p, S.catalogue, S.base));
+    // la recommandation compte toujours la FM, même si l'affichage l'exclut
+    const r = avecFm ? { liste, offres, p } : (() => { const q = ctx.params(); return { ...viables(S.catalogue, S.base, q), p: q }; })();
+    fixer(recommanderDansBudget(r.liste, r.offres, budget, r.p, S.catalogue, S.base));
     ctx.toast('Plan de craft généré ✓');
   };
   // Mise en vente : chaque unité devient une ligne « Crafté » dans Ventes et sort du plan
@@ -78,9 +82,9 @@ export function renderCraft(ctx) {
   const delta = l => {
     const r = ref[l.id];
     if (!r || l.rendementN == null) return '';
-    const d = Math.round((l.rendementN - r.rdt) * 100);
+    const d = Math.round((versRatio(l.rendementN) - versRatio(r.rdt)) * 100);
     if (Math.abs(d) < 1) return '';
-    return `<span class="delta ${d < 0 ? 'bad' : 'ok'}" title="Rendement à la génération : ${pct(r.rdt)} (${fmtK(r.margeU)} par craft), maintenant ${pct(l.rendementN)} (${fmtK(l.margeN / l.n)})">${d < 0 ? '▼' : '▲'} ${Math.abs(d)} pts</span>`;
+    return `<span class="delta ${d < 0 ? 'bad' : 'ok'}" title="${ctx.nomRatio(true)} à la génération : ${rpct(r.rdt)} (${fmtK(r.margeU)} par craft), maintenant ${rpct(l.rendementN)} (${fmtK(l.margeN / l.n)})">${d < 0 ? '▼' : '▲'} ${Math.abs(d)} pts</span>`;
   };
   // Confirmation : tout ce que le plan utilise doit avoir été relevé il y a moins d'une heure (bleu)
   const aConfirmer = genere ? tachesConfirmation(plan, S.catalogue, S.base) : [];
@@ -91,7 +95,7 @@ export function renderCraft(ctx) {
       <div class="cp-chiffres">
         <span class="stepper"><button data-moins="${l.id}" title="Un craft de moins">−</button><b>${l.n}</b><button data-plus="${l.id}" title="Un craft de plus">+</button></span>
         <span class="muted small">coût</span> ${fmtK(l.coutN)}
-        <span class="muted small">marge</span> <b class="${l.margeN >= 0 ? 'ok' : 'bad'}">${fmtK(l.margeN)}</b> <span class="muted small">${pct(l.rendementN)}</span> ${delta(l)}
+        <span class="muted small">marge</span> <b class="${l.margeN >= 0 ? 'ok' : 'bad'}">${fmtK(l.margeN)}</b> <span class="muted small" title="${ctx.nomRatio(true)}">${rpct(l.rendementN, l.margeN, l.prixVente * l.n)}</span> ${delta(l)}
         <span class="cp-act"><button class="secondary small" data-vendre="${l.id}" title="Mettre 1 exemplaire en vente (ligne « Crafté » dans Ventes, retiré du plan)">🏷 vente</button>
         <button class="retirer" data-retirer="${l.id}" title="Retirer du plan">✕</button></span>
       </div>
@@ -106,15 +110,17 @@ export function renderCraft(ctx) {
   const planHtml = !genere ? `
     <div class="row"><h2>Plan de craft</h2></div>
     <div class="row"><label class="sel">Budget <input id="budget" type="text" inputmode="decimal" class="num" value="${S.etat.budget}"> M</label>
-      <button id="cp-generer" class="primary">Générer le plan de craft</button></div>
+      <button id="cp-generer" class="primary">Générer le plan de craft</button>
+      <span class="spacer"></span><label class="chk muted small" title="Décoché : le coût estimé de la FM n'entre dans aucun chiffre de l'onglet. La recommandation du plan compte toujours la FM."><input type="checkbox" id="cp-fm"${avecFm ? ' checked' : ''}> FM comprise</label></div>
     <p class="muted small">Le plan est calculé une fois, puis il ne bouge plus : seuls ses chiffres suivent les prix. Tu peux le modifier à la main, ou ajouter directement des crafts depuis la liste ci-dessous.</p>`
   : `
     <div class="row"><h2>Plan de craft</h2>
       <span class="muted small">${g ? `${g.manuel ? 'composé' : 'généré'} le ${dateCourte(g.date)}${g.manuel ? '' : ` pour ${g.budget} M`}` : ''}</span>
       <div class="spacer"></div><button id="cp-generer" class="regen" title="Recalculer une recommandation à partir du budget (remplace le plan actuel)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12 1.8v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Régénérer</span></button></div>
-    <div class="row small"><label class="sel muted">Budget <input id="budget" type="text" inputmode="decimal" class="num" value="${S.etat.budget}"> M</label></div>
+    <div class="row small"><label class="sel muted">Budget <input id="budget" type="text" inputmode="decimal" class="num" value="${S.etat.budget}"> M</label>
+      <span class="spacer"></span><label class="chk muted" title="Décoché : le coût estimé de la FM n'entre dans aucun chiffre de l'onglet (coûts, marges, ${ctx.nomRatio()}, crafts viables). La recommandation du plan compte toujours la FM."><input type="checkbox" id="cp-fm"${avecFm ? ' checked' : ''}> FM comprise</label></div>
     <div class="kpis kpis4">
-      <div class="kpi"><div class="v ${ev.marge < 0 ? 'bad' : 'ok'}">${fmtK(ev.marge)}</div><div class="l">marge, ${pct(ev.rendement)}</div></div>
+      <div class="kpi"><div class="v ${ev.marge < 0 ? 'bad' : 'ok'}">${fmtK(ev.marge)}</div><div class="l">marge, ${ctx.nomRatio()} ${rpct(ev.rendement, ev.marge, ev.lignes.reduce((s, l) => s + (l.prixVente ?? 0) * l.n, 0))}</div></div>
       <div class="kpi"><div class="v${depasseBudget ? ' bad' : ''}">${fmtK(ev.capital)}</div><div class="l">à investir sur ${fmtK(budget)}</div></div>
       <div class="kpi"><div class="v">${ev.crafts}</div><div class="l">crafts</div></div>
       <div class="kpi"><div class="v">${pctConf(ev.confiance)}</div><div class="l">confiance moyenne</div></div>
@@ -129,7 +135,7 @@ export function renderCraft(ctx) {
         <button id="cp-achats" class="${aConfirmer.length ? 'secondary' : 'primary'} small">${achatsAJour ? 'Voir la liste d\'achat →' : 'Générer la liste d\'achat →'}</button>
         <button id="cp-tout-vendre" class="secondary small" title="Chaque exemplaire du plan devient une ligne « Crafté » dans Ventes">🏷 Tout mettre en vente</button></div>
       ${S.etat.listeAchat && !achatsAJour ? '<p class="small warn">Le plan a changé depuis la dernière liste d\'achat.</p>' : ''}
-      <p class="muted small">Marge nette de la taxe et de la FM estimée ; achats regroupés entre crafts.</p>`
+      <p class="muted small">Marge nette de la taxe${avecFm ? ' et de la FM estimée' : ', FM non comptée'} ; achats regroupés entre crafts.</p>`
       : '<p class="muted small">Le plan est vide. Ajoute des crafts depuis la liste ci-dessous, ou régénère-le.</p>'}`;
 
   // ---- viables ----
@@ -146,7 +152,7 @@ export function renderCraft(ctx) {
         ${v.enVente ? `<span class="tag tard" title="Déjà en vente : pas recommandé">en vente ${v.enVente}</span>` : ''}</div>
       <div class="cp-chiffres">
         <span class="muted small">vente</span> ${fmtK(v.prixVente)} <span class="muted small">craft</span> ${fmtK(v.cout)}
-        <span class="muted small">marge</span> <b>${fmtK(v.marge)}</b> <span class="${v.niveau === 'cible' ? 'ok' : 'warn'}">${pct(v.rendement)}</span>
+        <span class="muted small">marge</span> <b>${fmtK(v.marge)}</b> <span class="${v.niveau === 'cible' ? 'ok' : 'warn'}" title="${ctx.nomRatio(true)}">${rpct(v.rendement, v.marge, v.prixVente)}</span>
         <span class="muted small" title="Ventes sur 30 jours">${v.volume}/m</span>
         <button class="secondary small" data-ajout="${v.id}">${dans ? `+1 (${dans})` : '+ ajouter'}</button>
       </div>${ouverts.has(`v${v.id}`) ? voletCraft(ctx, v, 1, p) : ''}</div>`;
@@ -157,11 +163,12 @@ export function renderCraft(ctx) {
       <div class="cv-outils"><button id="cv-sans-vente" class="toggle${C.sansVente ? ' on' : ''}" title="${C.sansVente ? 'Afficher' : 'Masquer'} les équipements qui ont déjà des exemplaires en vente${nExclus ? ` · ${nExclus} équipement${nExclus > 1 ? 's' : ''} de la liste noire, jamais affichés` : ''}">${C.sansVente ? '✓ ' : ''}hors vente${nEnVente ? ` <span class="nb">${nEnVente}</span>` : ''}</button>
       <div id="cv-filtre" class="seg">${[['tous', 'tous'], ['cible', '≥ ' + Math.round(p.margeMin * 100) + ' %'], ['acceptable', Math.round(p.margeAcceptable * 100) + '–' + Math.round(p.margeMin * 100) + ' %']].map(([k, l]) => `<button data-f="${k}" class="${C.filtre === k ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>
     ${rows.length ? `<div class="cp">${rows.slice(0, n).map(ligneViable).join('')}</div>${rows.length > n ? `<p class="small"><button id="cv-plus" class="link small">afficher 50 de plus (${rows.length - n} restants)</button></p>` : ''}` : '<p class="muted small">Aucun craft dans cette catégorie.</p>'}
-    <p class="muted small">Viable : données à jour, ${p.volumeMin} ventes / mois et ${Math.round(p.margeAcceptable * 100)} % de rendement minimum.</p>`;
+    <p class="muted small">Viable : données à jour, ${p.volumeMin} ventes / mois et ${rpct(p.margeAcceptable)} de ${ctx.nomRatio()} minimum.</p>`;
 
   $('#craft-plan').innerHTML = planHtml;
   $('#craft-viables').innerHTML = viablesHtml;
 
+  $('#cp-fm').onchange = e => { S.etat.craftFm = e.target.checked; ctx.sauverEtat(); ctx.renderTout(); };
   $('#budget').onchange = e => { S.etat.budget = Math.max(0, Number(String(e.target.value).replace(',', '.')) || 0); ctx.sauverEtat(); ctx.renderTout(); };
   $('#cp-generer').onclick = generer;
   const ach = $('#cp-achats');
@@ -217,11 +224,11 @@ function couts(ctx, f, n, venteU, taxeU, fmU) {
 // ---------- détail d'un craft (volet dépliable) ----------
 // Prix unitaires (par craft) en tête, confiance et données à vérifier, puis la recette chiffrée.
 function voletCraft(ctx, f, n, p) {
-  const { S, esc, fmt, fmtK, pct } = ctx;
+  const { S, esc, fmt, fmtK, pct, rpct } = ctx;
   const it = S.catalogue.items.find(i => i.id === f.id);
   if (!it) return '';
   const d = detailCraft(it, S.catalogue, S.base, p, n);
-  const fs = f.fmSource, fmU = fs ? f.fm ?? 0 : 0;
+  const fs = f.fmSource, fmU = fs && p.inclureFm !== false ? f.fm ?? 0 : 0;
   const craftU = d.total == null ? null : d.total / n;
   const venteU = f.prixVente, taxeU = venteU == null ? null : venteU * p.taxeVente;
   const margeU = craftU == null || venteU == null ? null : venteU - taxeU - craftU - fmU;
@@ -234,11 +241,11 @@ function voletCraft(ctx, f, n, p) {
   return `<div class="volet">
     <div class="vo-u">
       <div><span>Craft</span><b>${fmtK(craftU)}</b></div>
-      <div><span>FM</span><b>${fs ? fmtK(fmU) : '<i class="muted">n/a</i>'}</b></div>
+      <div><span>FM</span><b>${p.inclureFm === false ? '<i class="muted">non comptée</i>' : fs ? fmtK(fmU) : '<i class="muted">n/a</i>'}</b></div>
       <div><span>Vente</span><b>${fmtK(venteU)}</b></div>
-      <div><span>Marge</span><b class="${margeU == null ? '' : margeU >= 0 ? 'ok' : 'bad'}">${fmtK(margeU)}</b><em>${pct(rdt)}</em></div>
+      <div><span>Marge</span><b class="${margeU == null ? '' : margeU >= 0 ? 'ok' : 'bad'}">${fmtK(margeU)}</b><em title="${ctx.nomRatio(true)}">${rpct(rdt, margeU, venteU)}</em></div>
     </div>
-    <p class="vo-note muted">Par craft, taxe de ${pct(p.taxeVente)} déduite${fs ? `, FM : moyenne de ${fs.n} vente${fs.n > 1 ? 's' : ''}` : ''}.</p>
+    <p class="vo-note muted">Par craft, taxe de ${pct(p.taxeVente)} déduite${p.inclureFm === false ? ', FM non comptée' : fs ? `, FM : moyenne de ${fs.n} vente${fs.n > 1 ? 's' : ''}` : ''}.</p>
     ${couts(ctx, f, n, venteU, taxeU, fmU)}
     <p class="vo-conf">${confHtml(f.confiance, bleu)} ${det.length ? `<span class="muted">À vérifier :</span> ${det.map(esc).join(' · ')}` : `<span class="muted">${bleu ? 'Prix confirmés il y a moins d\'une heure.' : 'Toutes les données sont à jour.'}</span>`}</p>
     <table class="vo-t"><thead><tr><th></th><th class="r">qté</th><th class="r">prix/u</th><th class="r">coût</th></tr></thead><tbody>

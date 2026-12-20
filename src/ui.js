@@ -83,6 +83,15 @@ const fmtK = n => {
   return fmt(n);
 };
 const pct = r => r == null ? '–' : (r * 100).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' %';
+// Ratio de marge affiché, réglable : mark-up = marge / coûts (craft + FM, ce que calcule le moteur) ou
+// taux de marge = marge / prix de vente net de taxe = mark-up / (1 + mark-up). Le moteur raisonne toujours en mark-up.
+const modeRatio = () => S.etat?.reglages?.ratio === 'taux' ? 'taux' : 'markup';
+const versRatio = r => r == null ? null : modeRatio() === 'markup' ? r : (1 + r > 0 ? r / (1 + r) : null);
+const depuisRatio = t => modeRatio() === 'markup' ? t : (t < 1 ? t / (1 - t) : t);
+// avec la marge et le prix de vente quand on les a : taux de marge exact (marge / prix) ; sinon converti du mark-up
+const ratioDe = (r, marge, prix) => modeRatio() === 'taux' && marge != null && prix > 0 ? marge / prix : versRatio(r);
+const rpct = (r, marge, prix) => pct(ratioDe(r, marge, prix));
+const nomRatio = (majuscule = false) => { const n = modeRatio() === 'taux' ? 'taux de marge' : 'mark-up'; return majuscule ? n[0].toUpperCase() + n.slice(1) : n; };
 const age = d => {
   if (!d) return 'jamais';
   const j = (Date.now() - d) / JOUR;
@@ -512,6 +521,9 @@ function remplirModes() {
   $('#mode').value = S.etat.mode;
 }
 
+// seuil stocké en mark-up (%) → valeur affichée dans le ratio choisi (%)
+const seuilAffiche = v => { const r = versRatio(Number(v) / 100); return r == null ? v : +(r * 100).toFixed(1); };
+
 function renderBase(cat, p) {
   const items = Object.values(S.base.items), res = Object.values(S.base.ressources);
   $('#base-stats').innerHTML = `<div class="kpis">
@@ -523,8 +535,9 @@ function renderBase(cat, p) {
   const r = S.etat.reglages;
   $('#reglages').innerHTML = `
     <span>Volume minimum (ventes / 30 j)</span><input class="num" data-reg="volumeMin" value="${r.volumeMin}">
-    <span>Rendement cible (%)</span><input class="num" data-reg="margeMin" value="${r.margeMin}">
-    <span>Rendement acceptable (%)</span><input class="num" data-reg="margeAcceptable" value="${r.margeAcceptable}">
+    <span title="Mark-up : marge / coûts (craft + FM). Taux de marge : marge / prix de vente net de taxe.">Ratio de marge affiché</span><select data-reg="ratio"><option value="markup"${modeRatio() === 'markup' ? ' selected' : ''}>mark-up (marge / coûts)</option><option value="taux"${modeRatio() === 'taux' ? ' selected' : ''}>taux de marge (marge / prix)</option></select>
+    <span>${nomRatio(true)} cible (%)</span><input class="num" data-reg="margeMin" data-ratio value="${seuilAffiche(r.margeMin)}">
+    <span>${nomRatio(true)} acceptable (%)</span><input class="num" data-reg="margeAcceptable" data-ratio value="${seuilAffiche(r.margeAcceptable)}">
     <span>Prix de vente visé</span><select data-reg="modePrixVente"><option value="min" ${r.modePrixVente === 'min' ? 'selected' : ''}>annonce la moins chère</option><option value="moy3" ${r.modePrixVente === 'moy3' ? 'selected' : ''}>moyenne des 3 moins chères</option></select>
     <span>Effort par craft (k kamas)</span><input class="num" data-reg="effort" value="${r.effort}">
     <span>Plan de scan : part pour le craft (%)</span><input class="num" data-reg="partCraft" value="${r.partCraft}">
@@ -535,7 +548,10 @@ function renderBase(cat, p) {
     <span>Coût retenu : part de l'écart vers le pessimiste (%)</span><input class="num" data-reg="partPessimiste" value="${r.partPessimiste}">
     <span title="Lecture de la liste HDV (colonne prix moyen) : sert à initialiser la base">Proposer « Prix moyens » dans Je scanne</span><input type="checkbox" data-reg="modeListe"${r.modeListe ? ' checked' : ''}>`;
   $$('#reglages [data-reg]').forEach(el => el.onchange = () => {
-    S.etat.reglages[el.dataset.reg] = el.type === 'checkbox' ? el.checked : el.value;
+    // seuils saisis dans le ratio affiché, stockés en mark-up (en %)
+    S.etat.reglages[el.dataset.reg] = el.type === 'checkbox' ? el.checked
+      : el.hasAttribute('data-ratio') ? +(depuisRatio(Number(String(el.value).replace(',', '.')) / 100) * 100).toFixed(2) : el.value;
+    if (el.dataset.reg === 'ratio') renderBase(S.catalogue, params());
     if (el.dataset.reg === 'modeListe') { if (!el.checked && S.etat.mode === 'liste') S.etat.mode = 'annonces'; remplirModes(); }
     sauverEtat(); renderTout();
   });
@@ -544,7 +560,7 @@ function renderBase(cat, p) {
 // Contexte passé aux vues (vue-plan.js, vue-donnees.js)
 const ctx = {
   S, $: s => $(s), $$: s => $$(s), params, sauverBase, sauverEtat, renderTout: () => renderTout(), toast,
-  esc, fmt, fmtK, pct, age, nombreSaisi, normaliser, fmtSaisie, champsPrix,
+  esc, fmt, fmtK, pct, rpct, versRatio, nomRatio, age, nombreSaisi, normaliser, fmtSaisie, champsPrix,
   versionBase: () => S.versionBase, autocompletion: (i, l, m, f) => brancherAutocompletion(i, l, m, f, null),
   confirmer: (m, o) => confirmer(m, o),
   boutonCopier: (n, t) => boutonCopier(n, t), brancherCopier: s => brancherCopier(s), choisirMode: m => choisirMode(m),

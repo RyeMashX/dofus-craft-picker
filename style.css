@@ -586,3 +586,4 @@ i.ca { background: #4a5468; } i.mg { background: var(--ok, #4caf50); } i.mg.neg,
   background: none; border: 1px solid var(--line); color: var(--muted); cursor: pointer; flex: none; }
 .icone-btn:hover { color: var(--text, #fff); border-color: var(--muted); }
 .icone-btn svg { width: 15px; height: 15px; }
+label.chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }

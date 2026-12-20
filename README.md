@@ -183,7 +183,11 @@ Réglages : nombre de lots crédibles, hausse par lot, plafond, part de l'écart
 
 ### Marge
 
-Partout (Données, Craft, plan de scan) : marge = prix de vente visé − taxe de 2 % − coût des ressources − FM estimée ; rendement = marge / (ressources + FM). La FM estimée est la moyenne des FM des ventes du même équipement, rien s'il n'y en a pas. Ventes et Bilan utilisent les chiffres réels de chaque vente.
+Partout (Données, Craft, plan de scan) : marge = prix de vente visé − taxe de 2 % − coût des ressources − FM estimée ; rendement (mark-up) = marge / (ressources + FM).
+
+**Ratio de marge affiché** (réglages) : **mark-up** = marge / coûts (craft + FM), ou **taux de marge** = marge / prix de vente. Le choix change la valeur et le libellé partout (Craft, Achats, Données, Ventes, Bilan), et les seuils « cible » et « acceptable » se saisissent dans le ratio choisi (stockés en mark-up : 25 % de mark-up = 20 % de taux de marge). Le moteur raisonne toujours en mark-up. Sans prix de vente connu, le taux est déduit du mark-up : taux = mark-up / (1 + mark-up).
+
+**Onglet Craft, case « FM comprise »** : décochée, le coût estimé de la FM n'entre dans aucun chiffre de l'onglet (à investir, marges, ratio, crafts viables, détail d'un craft). La recommandation du plan (« Régénérer ») compte toujours la FM. La FM estimée est la moyenne des FM des ventes du même équipement, rien s'il n'y en a pas. Ventes et Bilan utilisent les chiffres réels de chaque vente.
 
 ### Lecture du panneau détail (prix)
 

@@ -165,7 +165,7 @@ export function renderDonnees(ctx) {
   const rendEq = x => ({
     nom: `${icone(x.iconId)} <span class="lien">${esc(x.nom)}</span>`, categorie: `<span class="cat-ico">${logoCategorie(S.catalogue, x.categorie)}${esc(x.categorie)}</span>`, niveau: x.niveau,
     vendus: `${fmt(x.vendus)} ${pastille(x.nVol)}`, prixMin: `${x.aucune ? '<span class="muted small" title="Aucun exemplaire en vente au dernier relevé">aucun</span>' : fmtK(x.prixMin)} ${pastille(affiche(x.nPrix, bleuPrixItem(S.base.items[x.id])))}`, prixMoyen: fmtK(x.prixMoyen),
-    cout: fmtK(x.cout), rendement: x.rendement == null ? '–' : `<span class="${x.rendement >= p.margeMin ? 'ok' : x.rendement < 0 ? 'bad' : ''}"${x.fm ? ` title="FM estimée comprise : ${fmtK(x.fm)}"` : ''}>${pct(x.rendement)}</span>`,
+    cout: fmtK(x.cout), rendement: x.rendement == null ? '–' : `<span class="${x.rendement >= p.margeMin ? 'ok' : x.rendement < 0 ? 'bad' : ''}"${x.fm ? ` title="FM estimée comprise : ${fmtK(x.fm)}"` : ''}>${ctx.rpct(x.rendement)}</span>`,
     resVertes: `<span title="${x.compte.vert} vertes, ${x.compte.jaune} jaunes, ${x.compte.orange} orange, ${x.compte.rouge} introuvables, ${x.compte.noir} sans info">${x.resVertes}/${x.resTotal}</span> ${pastille(x.compte.noir ? 'noir' : x.compte.rouge ? 'rouge' : x.compte.orange ? 'orange' : x.compte.jaune ? 'jaune' : 'vert')}`,
     mesVentes: x.mesVentes ? `<span title="Exemplaires vendus (onglet Bilan)">${x.mesVentes}</span>` : '<span class="muted">–</span>',
     // un seul statut, par ordre de priorité : exclu, en vente, prêt, utilisable
@@ -180,7 +180,8 @@ export function renderDonnees(ctx) {
     vendables: `${x.vendables} <span class="muted">/ ${x.utilisations}</span>`, date: `${ctx.age(x.date)} ${pastille(affiche(x.nRes, bleuRessource(S.base.ressources[x.id])))}`,
   });
   const rend = onglet === 'equipements' ? rendEq : rendRs;
-  const cols = COLS[onglet];
+  // libellé du ratio de marge selon le réglage (mark-up ou taux de marge)
+  const cols = COLS[onglet].map(c => c.cle === 'rendement' ? { ...c, t: ctx.nomRatio() === 'mark-up' ? 'Mark-up' : 'Tx marge' } : c);
 
   const barreExclusion = x => x.exclu
     ? `<div class="row small excl"><span class="tag urgent">⛔ exclu ${x.exclu.jusquau ? `jusqu'au ${new Date(x.exclu.jusquau).toLocaleDateString('fr-FR')}` : 'définitivement'}</span>
