@@ -613,3 +613,4 @@ label.chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer
 .gr-leg i.tr-i-treso { background: rgba(60, 191, 99, 0.6); }
 .gr-leg i.tr-i-vente { background: rgba(240, 184, 74, 0.6); }
 .gr-leg i.tr-i-total { background: none; border-top: 2px dashed #e6e6ea; height: 0; border-radius: 0; }
+.tr-kpi { display: inline-flex; align-items: baseline; gap: 2px; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; cursor: help; }
