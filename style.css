@@ -594,3 +594,22 @@ label.chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer
 .bascule .pt-bascule { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .bascule.on { border-color: var(--accent); color: var(--text, #e6e6ea); }
 .bascule.on .pt-bascule { background: var(--accent); box-shadow: 0 0 0 3px rgba(240, 190, 80, 0.18); }
+/* Bilan : trésorerie cumulée (zones empilées : trésorerie, puis annonces en ligne par-dessus) */
+.gt-tete #bl-graph { margin-right: 2px; }
+.tr-zone { position: relative; flex: 1; min-width: 0; border-left: 1px solid #2a2d35; }
+.tr-svg { position: absolute; left: 0; right: 0; top: 0; bottom: 14px; width: 100%; height: calc(100% - 14px); overflow: visible; }
+.tr-svg path, .tr-svg line { vector-effect: non-scaling-stroke; }
+.tr-zero { stroke: #3a3e48; stroke-width: 1; }
+.tr-treso { fill: rgba(60, 191, 99, 0.32); stroke: none; }
+.tr-treso.neg { fill: rgba(224, 82, 77, 0.28); }
+.tr-vente { fill: rgba(240, 184, 74, 0.32); stroke: rgba(240, 184, 74, 0.55); stroke-width: 0.8; }
+.tr-l-treso { fill: none; stroke: var(--sc); stroke-width: 1.6; }
+.tr-l-treso.neg { stroke: var(--ec); }
+.tr-l-total { fill: none; stroke: #e6e6ea; stroke-width: 1.4; stroke-dasharray: 4 3; }
+.tr-cols { position: absolute; inset: 0; display: flex; }
+.tr-c { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; justify-content: flex-end; }
+.tr-c:hover { background: linear-gradient(rgba(255,255,255,.05), rgba(255,255,255,.05)) 0 0 / 100% calc(100% - 14px) no-repeat; }
+.tr-c .gt-bulle { bottom: auto; top: 10px; }
+.gr-leg i.tr-i-treso { background: rgba(60, 191, 99, 0.6); }
+.gr-leg i.tr-i-vente { background: rgba(240, 184, 74, 0.6); }
+.gr-leg i.tr-i-total { background: none; border-top: 2px dashed #e6e6ea; height: 0; border-radius: 0; }

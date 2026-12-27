@@ -183,3 +183,28 @@ export function bilan(base) {
     parMois: [...parMois.values()].sort((a, b) => b.mois.localeCompare(a.mois)),
   };
 }
+
+// ---------- trésorerie cumulée ----------
+// À chaque instant t (fin de période) : trésorerie = − coûts payés (craft, FM et frais de mise en vente à la mise
+// en vente, frais de chaque changement de prix à sa date) + prix encaissé à la date de vente ; en vente = valeur
+// des annonces encore en ligne à t, au prix affiché à t. Seules les lignes mises en vente (date connue) comptent.
+export function tresorerie(lignesVentes, instants) {
+  const L = lignesVentes.filter(l => l.dateMiseEnVente != null && l.prix != null && l.statut !== 'draft');
+  return instants.map(t => {
+    let treso = 0, enVente = 0;
+    const ouvertes = [];
+    for (const l of L) {
+      if (l.dateMiseEnVente > t) continue;
+      const ch = l.changements ?? [];
+      const fraisChgts = ch.reduce((s, c) => s + (c.frais ?? 0), 0);
+      treso -= (l.coutCraft ?? 0) + (l.coutFm ?? 0) + ((l.frais ?? 0) - fraisChgts);
+      for (const c of ch) if (c.date <= t) treso -= c.frais ?? 0;
+      if (l.dateVente != null && l.dateVente <= t) { treso += l.prix; continue; }
+      // prix affiché à t : dernier changement passé, sinon le prix initial
+      const passe = ch.filter(c => c.date <= t).at(-1);
+      const p = passe ? passe.prix : prixInitial(l);
+      enVente += p; ouvertes.push(l);
+    }
+    return { t, treso, enVente, total: treso + enVente, ouvertes };
+  });
+}

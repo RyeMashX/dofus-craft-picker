@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { creerBase } from '../src/base.js';
-import { coutFmEstime, ajouterVente, majLigne, changerPrix, prixInitial, historiquePrix, ecartPrix, prixParItem, marge, actives, lotsEnVente, marquerVendu, remettreEnVente, importerCapture, fusionner, nouvelleLigne, migrerVentes, bilan } from '../src/ventes.js';
+import { coutFmEstime, ajouterVente, majLigne, changerPrix, prixInitial, historiquePrix, ecartPrix, prixParItem, marge, actives, lotsEnVente, marquerVendu, remettreEnVente, importerCapture, fusionner, nouvelleLigne, migrerVentes, bilan, tresorerie } from '../src/ventes.js';
 
 const cout = () => 1_000_000;
 
@@ -169,4 +169,17 @@ test('prix par item : prix moyen, marge moyenne et rendement', () => {
   assert.equal(p.margeMoyenne, (10e6 - 5e6 - 2e5 + 8e6 - 5e6 - 1.6e5) / 2);
   assert.ok(Math.abs(p.rendement - p.margeMoyenne * 2 / 10e6) < 1e-9);
   assert.equal(p.lignes.length, 2);
+});
+
+test('trésorerie cumulée : coûts à la mise en vente, CA à la vente, annonces en cours au prix affiché', () => {
+  const b = creerBase();
+  const a = ajouterVente(b, { id: 1, statut: 'valide', prix: 10_000_000, coutCraft: 6_000_000, coutFm: 1_000_000, date: 100 }); // frais 200 k
+  changerPrix(b, a.uid, 9_000_000, 200);                                                                                     // + 180 k
+  marquerVendu(b, a.uid, 300);
+  const c = ajouterVente(b, { id: 2, statut: 'valide', prix: 5_000_000, coutCraft: 3_000_000, date: 250 });                   // frais 100 k
+  const [t50, t150, t250, t300] = tresorerie(b.ventes, [50, 150, 250, 300]);
+  assert.deepEqual([t50.treso, t50.enVente], [0, 0]);
+  assert.deepEqual([t150.treso, t150.enVente], [-7_200_000, 10_000_000]);                 // prix initial affiché
+  assert.deepEqual([t250.treso, t250.enVente], [-7_380_000 - 3_100_000, 9_000_000 + 5_000_000]);
+  assert.deepEqual([t300.treso, t300.enVente, t300.total], [-10_480_000 + 9_000_000, 5_000_000, -1_480_000 + 5_000_000]);
 });

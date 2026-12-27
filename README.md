@@ -97,6 +97,8 @@ KPIs, trois barres de fraîcheur (volumes, prix équipements, prix ressources) q
 
 **Graphiques** : chiffre d'affaires et marge dans le temps, sur toute la largeur, par jour, semaine, mois ou année (valeurs affichées quand il y a peu de barres ; au survol : date, nombre de ventes, CA et marge, puis chaque équipement vendu avec son image, son prix et sa marge) ; marge totale des 8 meilleurs équipements, part des ventes selon le nombre de changements de prix (0, 1, 2, 3 et +), répartition des délais de vente en % (nombre de ventes au survol).
 
+**Trésorerie cumulée** (bouton « CA et marge / Trésorerie » au-dessus du grand graphique) : trésorerie = CA encaissé à la date de vente − coûts payés (craft, FM et frais de mise en vente à la date de mise en vente, frais de chaque changement de prix à sa date), en vert au-dessus de zéro et en rouge en dessous ; par-dessus, la valeur des annonces encore en ligne au prix affiché à cette date ; la ligne pointillée est le total. Cumul depuis la première mise en vente (filtres catégorie et recherche appliqués), affiché sur la période choisie, une valeur par fin de jour / semaine / mois / année.
+
 **Par équipement** : ventes, prix moyen, marge moyenne et rendement, marge totale, délai moyen, changements de prix, écart ; tri par clic sur une colonne. Un clic déplie ses ventes (mise en vente, vente, prix, marge avec le détail des coûts au survol, nombre de changements de prix avec dates et montants au survol, délai) ; « modifier » ouvre les dates, l'historique des prix et les chiffres d'une vente, avec « Remettre en vente » et la suppression.
 
 ## Liste noire

@@ -2,7 +2,7 @@
 // puis un tableau par équipement, dépliable : chaque vente avec ses dates, son historique de prix et ses actions
 // (modifier, remettre en vente, supprimer).
 
-import { vendues, marge, rendement, bilan, remettreEnVente, prixParItem, nbChangements, historiquePrix, supprimerLigne } from './ventes.js';
+import { vendues, marge, rendement, bilan, remettreEnVente, prixParItem, nbChangements, historiquePrix, supprimerLigne, tresorerie, lignes as toutesLignes } from './ventes.js';
 import { icone } from './vue-plan.js';
 import { champ, brancherChamps, jourIso, histPrix, dateCourte } from './vue-ventes.js';
 import { calendrierHtml, brancherCalendrier, bornes, iso } from './calendrier.js';
@@ -36,6 +36,7 @@ export function renderBilan(ctx) {
   const F = (S.etat.bilanVue ??= { q: '', cat: '', tri: 'margeTotale', sens: -1 });
   F.plage ??= { glissant: 30 };                      // par défaut : les 30 derniers jours, glissants
   F.grain ??= 'jour';
+  F.graph ??= 'ca';                                  // grand graphique : 'ca' (CA et marge) ou 'treso' (trésorerie cumulée)
   delete F.periode;
   const cal = (S.calBilan ??= { ouvert: false });
 
@@ -63,6 +64,7 @@ export function renderBilan(ctx) {
   });
 
   // ---- graphiques ----
+  const basculeGraph = `<div id="bl-graph" class="seg small"><button data-graph="ca" class="${F.graph === 'ca' ? 'on' : ''}">CA et marge</button><button data-graph="treso" class="${F.graph === 'treso' ? 'on' : ''}">Trésorerie</button></div>`;
   // CA et marge par jour / semaine / mois / année, sur la période choisie ; survol : ventes de la période
   const graphTemps = (() => {
     if (!retenues.length) return '';
@@ -94,7 +96,7 @@ export function renderBilan(ctx) {
         ${lignes.slice(0, 12).map(l => { const m = marge(l), it = items.get(l.id); return `<div class="gt-v"><span class="gb-nom">${icone(it?.iconId)}<span>${esc(it?.nom ?? '#' + l.id)}</span></span><span>${fmtK(l.prix)}</span><span class="${m < 0 ? 'bad' : 'ok'}">${fmtK(m)}</span></div>`; }).join('')}
         ${lignes.length > 12 ? `<div class="muted gb-plus">et ${lignes.length - 12} autres</div>` : ''}</div>`;
     };
-    return `<div class="gr gr-large"><div class="gt-tete"><h4>Chiffre d'affaires et marge</h4>
+    return `<div class="gr gr-large"><div class="gt-tete">${basculeGraph}<h4>Chiffre d'affaires et marge</h4>
         <span class="muted small">CA ${fmtK(totalCa)} · marge <b class="${totalMg < 0 ? 'bad' : 'ok'}">${fmtK(totalMg)}</b></span><span class="spacer"></span>
         <div id="bl-grain" class="seg small">${Object.entries(GRAINS).map(([k, v]) => `<button data-grain="${k}" class="${F.grain === k ? 'on' : ''}">${v.lib}</button>`).join('')}</div></div>
       <div class="gt"><div class="gt-axe"><div class="gt-axe-in">
@@ -106,6 +108,55 @@ export function renderBilan(ctx) {
             ${min < 0 ? `<div class="gt-neg" style="height:${hNeg.toFixed(1)}%"><i class="ca-vide"></i><i class="mg neg" style="height:${(x.marge < 0 ? 100 * x.marge / min : 0).toFixed(1)}%"></i></div>` : ''}</div>
           <span class="gt-l">${k % pas === 0 ? g.titre(x.d) : ''}</span></div>`).join('')}</div></div>
       <p class="gr-leg"><i class="ca"></i> chiffre d'affaires <i class="mg"></i> marge${coupe ? ` · ${MAX_BARRES} dernières périodes seulement : choisis une granularité plus large` : ''} · survole une barre pour le détail</p></div>`;
+  })();
+
+  // Trésorerie cumulée : coûts sortis à la mise en vente, CA encaissé à la vente, et par-dessus la valeur des
+  // annonces encore en ligne (zones empilées). Cumul depuis la première vente (filtres catégorie et recherche),
+  // affiché sur la période choisie, une valeur par jour / semaine / mois / année (fin de période).
+  const graphTreso = (() => {
+    const ls = toutesLignes(S.base).filter(l => l.statut !== 'draft' && l.dateMiseEnVente != null && l.prix != null)
+      .filter(l => { const it = items.get(l.id); return dansCat(it) && (!q || ctx.normaliser(it?.nom ?? '').includes(q)); });
+    if (!ls.length) return '';
+    const g = GRAINS[F.grain], maintenant = Date.now();
+    const t0 = debut ?? Math.min(...ls.map(l => l.dateMiseEnVente)), t1 = Math.min((fin ?? maintenant + 1) - 1, maintenant);
+    let pts = [];
+    for (let d = debutDe(F.grain, t0); d.getTime() <= t1; d = g.suivante(d)) pts.push({ d, fin: Math.min(g.suivante(d).getTime() - 1, maintenant) });
+    const coupe = pts.length > MAX_BARRES;
+    if (coupe) pts = pts.slice(-MAX_BARRES);
+    tresorerie(ls, pts.map(x => x.fin)).forEach((v, k) => Object.assign(pts[k], v));
+    const max = Math.max(...pts.map(x => Math.max(x.total, x.treso, 0)), 1), min = Math.min(...pts.map(x => x.treso), 0);
+    const H = 100, y = v => (H * (max - v) / (max - min)).toFixed(2), n = pts.length;
+    const xs = k => (k + 0.5).toFixed(2);
+    const ligne = f => pts.map((x, k) => `${k ? 'L' : 'M'}${xs(k)} ${y(f(x))}`).join(' ');
+    const zone = (haut, bas) => `${ligne(haut)} ${[...pts].reverse().map((x, j) => `L${xs(n - 1 - j)} ${y(bas(x))}`).join(' ')} Z`;
+    const pas = n > 45 ? Math.ceil(n / 30) : n > 20 ? 2 : 1;
+    const der = pts.at(-1);
+    const titre = x => F.grain === 'jour' ? new Date(x.fin).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+      : `fin ${F.grain === 'semaine' ? 'de la semaine du ' + new Date(x.d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : g.titre(x.d)}`;
+    const bulle = (x, k) => `<div class="gt-bulle ${k < n * 0.25 ? 'g' : k > n * 0.75 ? 'd' : ''}">
+        <div class="gb-tete"><div class="gb-date">${titre(x)}</div>
+          <div class="gb-kpis"><div><span>trésorerie</span><b class="${x.treso < 0 ? 'bad' : 'ok'}">${fmtK(x.treso)}</b></div><div><span>en vente</span><b class="warn">${fmtK(x.enVente)}</b></div><div><span>total</span><b>${fmtK(x.total)}</b></div></div></div>
+        ${x.ouvertes.length ? `<div class="muted gb-plus">${x.ouvertes.length} annonce${x.ouvertes.length > 1 ? 's' : ''} en ligne</div>` : ''}</div>`;
+    return `<div class="gr gr-large"><div class="gt-tete">${basculeGraph}<h4>Trésorerie cumulée</h4>
+        <span class="muted small">trésorerie <b class="${der.treso < 0 ? 'bad' : 'ok'}">${fmtK(der.treso)}</b> · en vente <b class="warn">${fmtK(der.enVente)}</b> · total ${fmtK(der.total)}</span><span class="spacer"></span>
+        <div id="bl-grain" class="seg small">${Object.entries(GRAINS).map(([k, v]) => `<button data-grain="${k}" class="${F.grain === k ? 'on' : ''}">${v.lib}</button>`).join('')}</div></div>
+      <div class="gt"><div class="gt-axe"><div class="gt-axe-in">
+          <span style="top:0">${fmtK(max)}</span>${min < 0 ? `<span style="top:${(100 * max / (max - min)).toFixed(1)}%">0</span><span style="top:100%">${fmtK(min)}</span>` : `<span style="top:50%">${fmtK(max / 2)}</span><span style="top:100%">0</span>`}</div></div>
+        <div class="tr-zone">
+          <svg class="tr-svg" viewBox="0 0 ${n} ${H}" preserveAspectRatio="none" aria-hidden="true">
+            <defs><clipPath id="tr-pos"><rect x="0" y="0" width="${n}" height="${y(0)}"/></clipPath>
+              <clipPath id="tr-neg"><rect x="0" y="${y(0)}" width="${n}" height="${H}"/></clipPath></defs>
+            <path d="${zone(x => x.treso, () => 0)}" class="tr-treso" clip-path="url(#tr-pos)"/>
+            <path d="${zone(x => x.treso, () => 0)}" class="tr-treso neg" clip-path="url(#tr-neg)"/>
+            <path d="${zone(x => x.total, x => x.treso)}" class="tr-vente"/>
+            <line x1="0" x2="${n}" y1="${y(0)}" y2="${y(0)}" class="tr-zero"/>
+            <path d="${ligne(x => x.treso)}" class="tr-l-treso" clip-path="url(#tr-pos)"/>
+            <path d="${ligne(x => x.treso)}" class="tr-l-treso neg" clip-path="url(#tr-neg)"/>
+            <path d="${ligne(x => x.total)}" class="tr-l-total"/>
+          </svg>
+          <div class="tr-cols">${pts.map((x, k) => `<div class="gt-b tr-c">${bulle(x, k)}<span class="gt-l">${k % pas === 0 ? g.titre(x.d) : ''}</span></div>`).join('')}</div>
+        </div></div>
+      <p class="gr-leg"><i class="tr-i-treso"></i> trésorerie : CA encaissé − coûts payés (rouge sous zéro) <i class="tr-i-vente"></i> valeur des annonces en ligne <i class="tr-i-total"></i> total${coupe ? ` · ${MAX_BARRES} dernières périodes seulement` : ''} · survole pour le détail</p></div>`;
   })();
 
   // part des ventes selon le nombre de changements de prix avant la vente
@@ -192,7 +243,7 @@ export function renderBilan(ctx) {
       <div class="kpi"><div class="v">${b.changementsMoyens.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}</div><div class="l">changements de prix par vente</div></div>
       <div class="kpi"><div class="v ${b.ecartMoyen < 0 ? 'bad' : ''}">${b.ecartMoyen > 0 ? '+' : ''}${pct(b.ecartMoyen)}</div><div class="l">écart moyen prix final / initial</div></div>
     </div>
-    ${graphTemps}
+    ${F.graph === 'treso' ? graphTreso : graphTemps}
     <div class="graphes">${graphItems}${graphChgts}${graphDelais}</div>` : ''}
     <h3>Par équipement</h3>
     ${table}
@@ -204,6 +255,7 @@ export function renderBilan(ctx) {
   qEl.oninput = () => { F.q = qEl.value; ctx.renderTout(); const n = $('#bl-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
   brancherCalendrier($('#bilan'), F.plage, cal, plage => set('plage', plage), () => ctx.renderTout());
   $$('#bl-grain [data-grain]').forEach(x => x.onclick = () => set('grain', x.dataset.grain));
+  $$('#bl-graph [data-graph]').forEach(x => x.onclick = () => set('graph', x.dataset.graph));
   brancherMenu($('#bilan'), 'bl-cat', S.menus, v => set('cat', v), () => ctx.renderTout());
   const raz = $('#bl-raz'); if (raz) raz.onclick = () => { Object.assign(F, { q: '', cat: '', plage: { glissant: 30 } }); ctx.sauverEtat(); ctx.renderTout(); };
   $$('#bilan th[data-tri]').forEach(th => th.onclick = () => {
