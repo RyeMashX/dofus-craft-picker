@@ -36,6 +36,7 @@ const REGLAGES_DEFAUT = {
   volumeMin: PARAMS.volumeMin, margeMin: PARAMS.margeMin * 100, margeAcceptable: PARAMS.margeAcceptable * 100, modePrixVente: PARAMS.modePrixVente,
   effort: PARAMS.coutEffortParCraft / 1000, partCraft: 70, partVeille: 10,
   hausseParLot: PARAMS.hausseParLot * 100, plafondHausse: PARAMS.plafondHausse, partPessimiste: Math.round(PARAMS.partPessimiste * 100), lotsCredibles: PARAMS.lotsCredibles,
+  capitalDepart: 157,   // M kamas que tu avais au départ (tout investi), base de la croissance de la fortune dans le Bilan
 };
 
 const S = {
@@ -540,6 +541,7 @@ function renderBase(cat, p) {
     <span>${nomRatio(true)} acceptable (%)</span><input class="num" data-reg="margeAcceptable" data-ratio value="${seuilAffiche(r.margeAcceptable)}">
     <span>Prix de vente visé</span><select data-reg="modePrixVente"><option value="min" ${r.modePrixVente === 'min' ? 'selected' : ''}>annonce la moins chère</option><option value="moy3" ${r.modePrixVente === 'moy3' ? 'selected' : ''}>moyenne des 3 moins chères</option></select>
     <span>Effort par craft (k kamas)</span><input class="num" data-reg="effort" value="${r.effort}">
+    <span title="Kamas que tu avais avant ta première mise en vente (en millions). Bilan, trésorerie : fortune = capital de départ + trésorerie + annonces en ligne.">Capital de départ (M kamas)</span><input class="num" data-reg="capitalDepart" value="${r.capitalDepart ?? 157}">
     <span>Plan de scan : part pour le craft (%)</span><input class="num" data-reg="partCraft" value="${r.partCraft}">
     <span>Plan de scan : part pour la veille (%), le reste en entretien</span><input class="num" data-reg="partVeille" value="${r.partVeille ?? 10}">
     <span>Lots : nombre crédible d'une même taille au prix affiché</span><input class="num" data-reg="lotsCredibles" value="${r.lotsCredibles}">

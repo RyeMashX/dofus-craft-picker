@@ -181,5 +181,6 @@ test('trésorerie cumulée : coûts à la mise en vente, CA à la vente, annonce
   assert.deepEqual([t50.treso, t50.enVente], [0, 0]);
   assert.deepEqual([t150.treso, t150.enVente], [-7_200_000, 10_000_000]);                 // prix initial affiché
   assert.deepEqual([t250.treso, t250.enVente], [-7_380_000 - 3_100_000, 9_000_000 + 5_000_000]);
-  assert.deepEqual([t300.treso, t300.enVente, t300.total], [-10_480_000 + 9_000_000, 5_000_000, -1_480_000 + 5_000_000]);
+  assert.deepEqual([t300.treso, t300.enVente, t300.total, t300.immobilise], [-10_480_000 + 9_000_000, 5_000_000, -1_480_000 + 5_000_000, 3_100_000]);
+  assert.equal(t250.immobilise, 7_200_000 + 3_100_000);  // coût d'entrée des annonces en ligne (sans les frais de changement)
 });

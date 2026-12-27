@@ -131,13 +131,24 @@ export function renderBilan(ctx) {
     const zone = (haut, bas) => `${ligne(haut)} ${[...pts].reverse().map((x, j) => `L${xs(n - 1 - j)} ${y(bas(x))}`).join(' ')} Z`;
     const pas = n > 45 ? Math.ceil(n / 30) : n > 20 ? 2 : 1;
     const der = pts.at(-1), prem = pts[0];
-    // croissance mensualisée du total (trésorerie + en vente) sur la période affichée : taux composé ramené à 30,4 jours,
-    // et gain moyen en kamas par mois. Le taux n'a de sens que si le total de départ est positif.
-    const jours = (der.fin - prem.fin) / 864e5, MOIS_J = 30.44;
-    const gainMois = jours > 0 ? (der.total - prem.total) * MOIS_J / jours : null;
-    const tauxMois = jours >= 1 && prem.total > 0 && der.total > 0 ? (der.total / prem.total) ** (MOIS_J / jours) - 1 : null;
-    const croissance = gainMois == null ? '' : `<span class="tr-kpi" title="Évolution du total (trésorerie + en vente) entre le ${new Date(prem.fin).toLocaleDateString('fr-FR')} et le ${new Date(der.fin).toLocaleDateString('fr-FR')} : ${fmtK(prem.total)} → ${fmtK(der.total)}, ramenée à un mois${tauxMois == null ? '' : ` (taux composé : ${(tauxMois * 100).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} % / mois)`}">
-        <b class="${gainMois < 0 ? 'bad' : 'ok'}">${gainMois >= 0 ? '+' : ''}${fmtK(gainMois)}</b><span class="muted"> / mois</span></span>`;
+    // KPI mensualisés sur la période affichée (ramenés à 30,4 jours) :
+    //  - gain : évolution du total (trésorerie + en vente) ;
+    //  - rentabilité du capital immobilisé : marge des ventes conclues sur la période / coût moyen des annonces en ligne ;
+    //  - croissance de la fortune : fortune = capital de départ (réglages) + total, taux composé.
+    const jours = (der.fin - prem.fin) / 864e5, MOIS_J = 30.44, parMois = v => v * MOIS_J / jours;
+    const ok = jours >= 1;
+    const gainMois = ok ? parMois(der.total - prem.total) : null;
+    const margePeriode = ls.filter(l => l.dateVente != null && l.dateVente > prem.fin && l.dateVente <= der.fin).reduce((s, l) => s + (marge(l) ?? 0), 0);
+    const immoMoyen = pts.reduce((s, x) => s + x.immobilise, 0) / pts.length;
+    const rentaMois = ok && immoMoyen > 0 ? parMois(margePeriode) / immoMoyen : null;
+    const K0 = Number(S.etat.reglages?.capitalDepart ?? 157) * 1e6, f0 = K0 + prem.total, f1 = K0 + der.total;
+    const fortuneMois = ok && f0 > 0 && f1 > 0 ? (f1 / f0) ** (MOIS_J / jours) - 1 : null;
+    const sg = v => `${v >= 0 ? '+' : ''}`, tx = v => `${sg(v)}${(v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
+    const du = `du ${new Date(prem.fin).toLocaleDateString('fr-FR')} au ${new Date(der.fin).toLocaleDateString('fr-FR')}`;
+    const croissance = !ok ? '' : `<span class="tr-kpis">
+        <span class="tr-kpi" title="Évolution du total (trésorerie + en vente) ${du} : ${fmtK(prem.total)} → ${fmtK(der.total)}, ramenée à un mois"><b class="${gainMois < 0 ? 'bad' : 'ok'}">${sg(gainMois)}${fmtK(gainMois)}</b><span class="muted"> / mois</span></span>
+        ${rentaMois == null ? '' : `<span class="tr-kpi" title="Rentabilité du capital immobilisé ${du} : marge des ventes conclues (${fmtK(margePeriode)}) ramenée à un mois, divisée par le coût moyen des annonces en ligne (${fmtK(immoMoyen)})"><span class="muted">capital immobilisé </span><b class="${rentaMois < 0 ? 'bad' : 'ok'}">${tx(rentaMois)}</b><span class="muted"> / mois</span></span>`}
+        ${fortuneMois == null ? '' : `<span class="tr-kpi" title="Croissance de ta fortune ${du}, taux composé mensuel : capital de départ ${fmtK(K0)} (réglages) + total, ${fmtK(f0)} → ${fmtK(f1)}"><span class="muted">fortune </span><b class="${fortuneMois < 0 ? 'bad' : 'ok'}">${tx(fortuneMois)}</b><span class="muted"> / mois</span></span>`}</span>`;
     const titre = x => F.grain === 'jour' ? new Date(x.fin).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
       : `fin ${F.grain === 'semaine' ? 'de la semaine du ' + new Date(x.d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : g.titre(x.d)}`;
     const bulle = (x, k) => `<div class="gt-bulle ${k < n * 0.25 ? 'g' : k > n * 0.75 ? 'd' : ''}">
@@ -145,8 +156,8 @@ export function renderBilan(ctx) {
           <div class="gb-kpis"><div><span>trésorerie</span><b class="${x.treso < 0 ? 'bad' : 'ok'}">${fmtK(x.treso)}</b></div><div><span>en vente</span><b class="warn">${fmtK(x.enVente)}</b></div><div><span>total</span><b>${fmtK(x.total)}</b></div></div></div>
         ${x.ouvertes.length ? `<div class="muted gb-plus">${x.ouvertes.length} annonce${x.ouvertes.length > 1 ? 's' : ''} en ligne</div>` : ''}</div>`;
     return `<div class="gr gr-large"><div class="gt-tete">${basculeGraph}<h4>Trésorerie cumulée</h4>
-        <span class="muted small">trésorerie <b class="${der.treso < 0 ? 'bad' : 'ok'}">${fmtK(der.treso)}</b> · en vente <b class="warn">${fmtK(der.enVente)}</b> · total ${fmtK(der.total)}</span>${croissance}<span class="spacer"></span>
-        <div id="bl-grain" class="seg small">${Object.entries(GRAINS).map(([k, v]) => `<button data-grain="${k}" class="${F.grain === k ? 'on' : ''}">${v.lib}</button>`).join('')}</div></div>
+        <span class="muted small">trésorerie <b class="${der.treso < 0 ? 'bad' : 'ok'}">${fmtK(der.treso)}</b> · en vente <b class="warn">${fmtK(der.enVente)}</b> · total ${fmtK(der.total)}</span><span class="spacer"></span>
+        <div id="bl-grain" class="seg small">${Object.entries(GRAINS).map(([k, v]) => `<button data-grain="${k}" class="${F.grain === k ? 'on' : ''}">${v.lib}</button>`).join('')}</div>${croissance}</div>
       <div class="gt"><div class="gt-axe"><div class="gt-axe-in">
           <span style="top:0">${fmtK(max)}</span>${min < 0 ? `<span style="top:${(100 * max / (max - min)).toFixed(1)}%">0</span><span style="top:100%">${fmtK(min)}</span>` : `<span style="top:50%">${fmtK(max / 2)}</span><span style="top:100%">0</span>`}</div></div>
         <div class="tr-zone">
