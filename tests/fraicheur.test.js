@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JOUR, creerBase, majVolume, majPrixItem, majPrixMoyenItem, majRessource, majPrixMoyenRessource } from '../src/base.js';
-import { niveauVolume, niveauPrixItem, niveauRessource, etatItem, compareDofus } from '../src/fraicheur.js';
+import { niveauVolume, niveauPrixItem, niveauRessource, etatItem, compareDofus, compareVente } from '../src/fraicheur.js';
 
 const T = Date.UTC(2026, 10, 4);
 
@@ -73,4 +73,14 @@ test('compareDofus : capes, apostrophes, « l\'Œil », « du Chalœil » (captu
     'Cape du Chalœil', 'Cape du Cœur Saignant', 'Cape du Cœur Vaillant', 'Cape du Kamasterisk', 'Cape du Sinistrofu',
     'Cape du Valet Veinard', 'Capibou', 'Capille', 'Carapace de Torkélonia', 'Chevelure de Tal Kasha', 'Dofusteuse'];
   assert.deepEqual([...hdv].reverse().sort(compareDofus), hdv);
+});
+
+test('compareCategorie : HDV Équipements, armes regroupées sous « Arme » entre Anneau et Bottes', () => {
+  const jeu = ['Amulette', 'Anneau', 'Arc', 'Baguette', 'Bâton', 'Dague', 'Épée', 'Faux', 'Hache', 'Lance', 'Marteau', 'Pelle', 'Bottes', 'Bouclier', 'Cape', 'Ceinture', 'Chapeau'];
+  assert.deepEqual([...jeu].reverse().sort(compareCategorie), jeu);
+});
+
+test('compareVente : onglet Vente, accents ignorés, majuscules avant minuscules', () => {
+  const jeu = ['Aiguille de Psikopompe', 'Âmes Hurlantes', 'Amulette Séculaire', 'Amulette Volkorne', 'Amulette du Cycloïde', 'Anneau de Culbutœuf'];
+  assert.deepEqual([...jeu].reverse().sort(compareVente), jeu);
 });

@@ -69,7 +69,7 @@ function lignesRessources(S, p) {
 // ---------- rendu ----------
 // Catégorie virtuelle : toutes les armes d'un coup
 const ARMES_CAT = '__armes';
-const ARMES = new Set(['Arc', 'Baguette', 'Bâton', 'Dague', 'Épée', 'Marteau', 'Pelle', 'Hache', 'Faux', 'Lance']);
+import { ARMES } from './fraicheur.js';
 function barre(titre, compte) {
   const total = NIVEAUX.reduce((s, n) => s + compte[n], 0) || 1;
   const segs = [...NIVEAUX].reverse().map(n => compte[n] ? `<i class="seg-${n}" style="width:${(100 * compte[n] / total).toFixed(2)}%" title="${NOM_NIV[n]} : ${compte[n]}"></i>` : '').join('');

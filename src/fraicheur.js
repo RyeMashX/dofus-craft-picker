@@ -101,10 +101,19 @@ export function compareDofus(a, b) {
 // Les catégories (filtres de l'HDV) ne suivent pas cette règle : elles sont triées sans tenir compte des accents,
 // œ et æ lus « oe » et « ae » (Écorce, Étoffe, Fleur ; Nowel, Œil, Œuf, Oreille, Os). À égalité, l'ordre de Dofus.
 const plat = t => t.toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Types d'armes : à l'HDV Équipements, ils sont regroupés sous la catégorie « Arme » (sous-filtre), rangée
+// entre Anneau et Bottes : Amulette, Anneau, Arme (Arc, Baguette…), Bottes, Bouclier, Cape, Ceinture, Chapeau.
+export const ARMES = new Set(['Arc', 'Baguette', 'Bâton', 'Dague', 'Épée', 'Faux', 'Hache', 'Lance', 'Marteau', 'Pelle', 'Pioche']);
 export function compareCategorie(a, b) {
   if (!a || !b) return (a ? 1 : 0) - (b ? 1 : 0);
-  return compareDofus(plat(a), plat(b)) || compareDofus(a, b);
+  const ka = ARMES.has(a) ? 'arme' : plat(a), kb = ARMES.has(b) ? 'arme' : plat(b);
+  return compareDofus(ka, kb) || compareDofus(plat(a), plat(b)) || compareDofus(a, b);
 }
+
+// Ordre de l'onglet Vente du jeu : accents ignorés (Â = A, œ = oe), mais majuscules toujours avant minuscules
+// (« Amulette Volkorne » avant « Amulette du Cycloïde »).
+const sansAccents = t => t.replace(/œ/g, 'oe').replace(/Œ/g, 'Oe').replace(/æ/g, 'ae').replace(/Æ/g, 'Ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const compareVente = (a, b) => compareDofus(sansAccents(a), sansAccents(b)) || compareDofus(a, b);
 
 // ---------- HDV où s'achète une ressource ----------
 // Quelques ingrédients sont des équipements (Épée, Anneau…) : HDV Équipements. Quelques autres sont des

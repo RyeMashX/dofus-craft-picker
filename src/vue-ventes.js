@@ -7,7 +7,7 @@
 
 import { supprimerChangement, historiquePrix, ecartPrix, actives, marge, rendement, majLigne, changerPrix, supprimerLigne, marquerVendu, importerCapture, fusionner, nouvelleLigne, trouverLigne, TAUX_CHANGEMENT } from './ventes.js';
 import { coutEstime } from './craft-plan.js';
-import { compareDofus } from './fraicheur.js';
+import { compareVente } from './fraicheur.js';
 import { icone } from './vue-plan.js';
 
 const jourIso = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -94,7 +94,8 @@ export function renderVentes(ctx) {
   const maintenant = Date.now(), jours = l => (maintenant - l.dateMiseEnVente) / 864e5;
   const AUTRES = { tous: () => true, sansPrix: l => l.prix == null, negative: l => (marge(l) ?? 0) < 0, j7: l => jours(l) > 7, j14: l => jours(l) > 14 };
   const nomDe = l => items.get(l.id).nom, q = ctx.normaliser(F.q ?? '');
-  const parNom = (a, b) => compareDofus(nomDe(a), nomDe(b)) || a.dateMiseEnVente - b.dateMiseEnVente;
+  // ordre de l'onglet Vente du jeu (accents ignorés)
+  const parNom = (a, b) => compareVente(nomDe(a), nomDe(b)) || a.dateMiseEnVente - b.dateMiseEnVente;
   const desc = f => (a, b) => (f(b) ?? -Infinity) - (f(a) ?? -Infinity) || parNom(a, b);
   const TRIS = {
     nom: parNom,

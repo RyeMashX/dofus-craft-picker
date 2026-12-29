@@ -11,7 +11,7 @@ import { menuHtml, brancherMenu } from './menu.js';
 
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const ARMES_CAT = '__armes';
-const ARMES = new Set(['Arc', 'Baguette', 'Bâton', 'Dague', 'Épée', 'Marteau', 'Pelle', 'Hache', 'Faux', 'Lance']);
+import { ARMES } from './fraicheur.js';
 // Granularité du graphique : clé de la période d'une date, son libellé, et la période suivante
 const GRAINS = {
   jour: { lib: 'jour', cle: d => iso(d), suivante: d => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), titre: d => `${d.getDate()}/${String(d.getMonth() + 1).padStart(2, '0')}` },
