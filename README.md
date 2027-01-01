@@ -237,3 +237,7 @@ src/ocr/           prétraitement, lecteurs d'écrans, rapprochement des noms
 tests/             tests du moteur (node --test)
 tests/ocr/         test OCR sur de vraies captures (npm run test:ocr)
 ```
+
+## Sauvegarde et changement d'ordinateur
+
+Tout est stocké dans le navigateur (localStorage). **Exporter** (⚙) télécharge une sauvegarde complète : base de prix, ventes et bilan, réglages, zones de capture, plan de craft, liste d'achat et plan de scan. **Importer** sur l'autre ordinateur (ou un autre navigateur) remplace ses données par celles du fichier, après confirmation. Les anciens fichiers, qui ne contenaient que la base, s'importent toujours (réglages et zones inchangés).

@@ -729,16 +729,27 @@ function brancher() {
   $('#mode').onchange = e => { S.etat.mode = e.target.value; sauverEtat(); renderSaisie(); };
   $('#saisir').onclick = () => { ouvrirSaisie(); renderSaisie(); };
   $('#zones-btn').onclick = () => ouvrirZones();
+  // Sauvegarde complète : la base (prix, ventes, bilan) et l'état de l'appli (réglages, zones de capture, plan de
+  // craft, liste d'achat, plan de scan). L'import accepte aussi les anciens fichiers qui ne contenaient que la base.
   $('#base-export').onclick = () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([exporter(S.base)], { type: 'application/json' }));
-    a.download = `craft-dofus-base-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+    const tout = { sauvegarde: 'dofus-craft-picker', version: 1, date: Date.now(), base: JSON.parse(exporter(S.base)), etat: S.etat };
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(tout)], { type: 'application/json' }));
+    a.download = `craft-dofus-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; a.click();
   };
   $('#base-import').onclick = () => $('#base-file').click();
   $('#base-file').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { S.base = importer(await f.text()); sauverBase(); renderTout(); } catch (err) { alert(err.message); }
-    e.target.value = '';
+    try {
+      const txt = await f.text(), j = JSON.parse(txt);
+      if (j.sauvegarde === 'dofus-craft-picker') {
+        if (!(await confirmer('Remplacer toutes les données de cet ordinateur (prix, ventes, réglages, zones, plans) par celles de la sauvegarde ?', { ok: 'Remplacer' }))) return;
+        S.base = importer(JSON.stringify(j.base)); sauverBase();
+        S.etat = { ...j.etat, reglages: { ...REGLAGES_DEFAUT, ...(j.etat?.reglages ?? {}) } }; sauverEtat();
+        statut('Sauvegarde importée : prix, ventes, réglages, zones et plans restaurés.');
+      } else { S.base = importer(txt); sauverBase(); statut('Base de prix importée (ancien format : réglages et zones inchangés).'); }
+      renderTout();
+    } catch (err) { alert(err.message); } finally { e.target.value = ''; }
   };
   $('#base-reset').onclick = async () => { if (await confirmer('Vider toute la base de prix ? (export conseillé avant)')) { S.base = creerBase(); sauverBase(); renderTout(); } };
 }
